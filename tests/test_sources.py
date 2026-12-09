@@ -108,8 +108,9 @@ class NasaTest(unittest.TestCase):
         self.assertEqual(p.page_url, "https://apod.nasa.gov/apod/ap260102.html")
 
     def test_only_video(self):
-        with mock.patch.object(net, "get_json", return_value={"date": "2026-01-01", "media_type": "video"}):
-            with self.assertRaises(SourceError):
+        with mock.patch.object(net, "get_json", return_value={"date": "2026-01-01", "media_type": "video"}), \
+                mock.patch.object(net, "get_text", side_effect=net.NetworkError("offline")):
+            with self.assertRaisesRegex(SourceError, "video"):
                 make("nasa", {"nasa_mode": "today"}, {}).fetch(1, 1, set())
 
 
