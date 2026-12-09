@@ -1,0 +1,102 @@
+"""Fetch a new photo, save it, set it as wallpaper and record it."""
+
+from __future__ import annotations
+
+import os
+import re
+import time
+from pathlib import Path
+
+from . import config, history, net, wallpaper
+from .sources import Photo, SourceError, make
+
+FALLBACK_SIZE = (3840, 2160)
+
+
+class RefreshError(Exception):
+    pass
+
+
+def screen_size(cfg: dict) -> tuple[int, int]:
+    w, h = int(cfg.get("width") or 0), int(cfg.get("height") or 0)
+    return (w, h) if w > 0 and h > 0 else FALLBACK_SIZE
+
+
+def is_due(cfg: dict, now: float | None = None) -> bool:
+    period = config.INTERVALS.get(cfg.get("interval", "daily"), 0)
+    if period == 0:
+        return False
+    now = time.time() if now is None else now
+    return now - float(cfg.get("last_change") or 0) >= period
+
+
+def _filename(photo: Photo) -> str:
+    safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", photo.id)[:80]
+    ext = ".png" if photo.image_url.lower().split("?")[0].endswith(".png") else ".jpg"
+    return f"{photo.source}-{safe}{ext}"
+
+
+def _prune(folder: Path, keep: int, protect: set[str]) -> None:
+    if keep <= 0 or not folder.is_dir():
+        return
+    files = sorted((p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")),
+                   key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in files[keep:]:
+        if str(old) not in protect:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+
+
+def refresh(cfg: dict | None = None, secrets: dict | None = None) -> dict:
+    """Get and set a new wallpaper from the configured source. Returns the history entry."""
+    cfg = config.load() if cfg is None else cfg
+    secrets = config.load_secrets() if secrets is None else secrets
+    source = make(cfg.get("source", "bing"), cfg, secrets)
+    w, h = screen_size(cfg)
+    try:
+        photo = source.fetch(w, h, history.seen_uids())
+    except SourceError as e:
+        raise RefreshError(str(e)) from e
+
+    folder = Path(os.path.expanduser(cfg["download_dir"]))
+    dest = folder / _filename(photo)
+    try:
+        if not dest.exists():
+            net.download(photo.image_url, str(dest))
+        wallpaper.apply(str(dest), cfg.get("set_lock_screen", False), cfg.get("picture_options", "zoom"))
+    except (net.NetworkError, wallpaper.WallpaperError) as e:
+        raise RefreshError(str(e)) from e
+
+    source.on_used(photo)
+    entry = history.add(photo, str(dest))
+    _mark_changed()
+    _prune(folder, int(cfg.get("keep_files") or 0), {e.get("path", "") for e in history.load()[:10]})
+    return entry
+
+
+def apply_entry(entry: dict, cfg: dict | None = None) -> None:
+    """Set a wallpaper from history again."""
+    cfg = config.load() if cfg is None else cfg
+    photo = Photo.from_dict(entry["photo"])
+    path = entry.get("path") or str(Path(os.path.expanduser(cfg["download_dir"])) / _filename(photo))
+    entry = dict(entry, path=path)
+    if not Path(path).exists():
+        try:
+            net.download(photo.image_url, path)
+        except net.NetworkError as e:
+            raise RefreshError(f"The saved file is gone and could not be downloaded again: {e}") from e
+    try:
+        wallpaper.apply(path, cfg.get("set_lock_screen", False), cfg.get("picture_options", "zoom"))
+    except wallpaper.WallpaperError as e:
+        raise RefreshError(str(e)) from e
+    history.touch(entry)
+    _mark_changed()
+
+
+def _mark_changed() -> None:
+    # Re-read so a one-off override (like `next --source`) is not saved.
+    saved = config.load()
+    saved["last_change"] = int(time.time())
+    config.save(saved)

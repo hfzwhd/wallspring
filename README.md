@@ -1,0 +1,75 @@
+# Wallspring
+
+Fresh desktop wallpapers for GNOME. Wallspring picks a photo from the source you choose, sets it as your
+wallpaper (light and dark style), and can change it every hour, day or week in the background.
+
+Sources:
+
+| Source | Key needed? | Notes |
+|---|---|---|
+| Bing photo of the day | No | Today's photo, or one from the last week |
+| NASA picture of the day | No (optional free key) | Random from the archive, or today's |
+| Wallhaven | No | Search words; safe-for-work only |
+| Unsplash | **Yes, your own** | Themes (topics), search words or public collections |
+
+Features: a Next Wallpaper button, a list of earlier wallpapers you can set again with one click, photo
+credit and location, a download folder you choose, automatic clean-up of old downloads, and a
+`wallspring-cli` command for scripts and keyboard shortcuts.
+
+## Install (Ubuntu 26.10 / any GNOME desktop)
+
+```sh
+git clone https://github.com/hfzwhd/wallspring.git
+cd wallspring
+./install.sh
+```
+
+The script installs any missing system packages (`python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-secret-1`),
+copies Wallspring into `~/.local`, adds it to the app grid, and turns on a background timer.
+Uninstall with `./install.sh --uninstall`.
+
+## Using Unsplash
+
+Unsplash photos need your own free Access Key:
+
+1. Sign in at <https://unsplash.com/oauth/applications> and create a new application.
+2. Copy its **Access Key** (not the Secret Key).
+3. In Wallspring open **Preferences → Sources → Unsplash**, paste the key and press the check button.
+
+The key is stored in GNOME Keyring and never written to the config file. A new (demo) Unsplash app allows
+50 requests an hour, which is far more than Wallspring needs.
+
+Wallspring follows the [Unsplash API guidelines](https://help.unsplash.com/api-guidelines/unsplash-api-guidelines):
+images are loaded from the URLs the API returns, each wallpaper change is reported to Unsplash's download
+endpoint, and the photographer and Unsplash are credited with links. Wallspring is not affiliated with or
+endorsed by Unsplash.
+
+## Command line
+
+```sh
+wallspring-cli next                  # new wallpaper now
+wallspring-cli next --source nasa    # one-off from another source
+wallspring-cli current               # show the current photo and its credit
+wallspring-cli sources               # list sources
+```
+
+Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard → Custom Shortcuts.
+
+## How it works
+
+- Settings: `~/.config/wallspring/config.json`. History: `~/.local/share/wallspring/history.json`.
+- The wallpaper is set with `gsettings` (`org.gnome.desktop.background picture-uri` and `picture-uri-dark`).
+- A systemd user timer (`wallspring.timer`) runs `wallspring-cli tick` every 15 minutes and at login;
+  it only changes the wallpaper when your chosen interval has passed. Choosing "Only when I ask" turns it off.
+- GNOME shows one wallpaper on all monitors. Use **Fit → Span monitors** to stretch one photo across them.
+
+## Development
+
+```sh
+python3 -m unittest discover -s tests -t .   # tests need no network or GTK
+python3 -m wallspring.app                   # run from the source tree
+```
+
+## License
+
+MIT. Photos belong to their creators; see each source's terms.

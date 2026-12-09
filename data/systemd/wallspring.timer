@@ -1,0 +1,11 @@
+[Unit]
+Description=Wallspring wallpaper check
+PartOf=graphical-session.target
+
+[Timer]
+OnStartupSec=1min
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target

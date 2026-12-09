@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Wallspring
+Comment=Fresh desktop wallpapers from Unsplash, Bing, NASA and Wallhaven
+Exec=wallspring
+Icon=io.github.hfzwhd.Wallspring
+Terminal=false
+Categories=GNOME;GTK;Utility;Graphics;
+Keywords=wallpaper;background;photo;unsplash;bing;nasa;
+StartupNotify=true
+Actions=next;
+
+[Desktop Action next]
+Name=Next Wallpaper
+Exec=wallspring-cli next

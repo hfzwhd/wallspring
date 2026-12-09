@@ -1,0 +1,7 @@
+[Unit]
+Description=Wallspring: change the wallpaper when it is due
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/wallspring-cli tick

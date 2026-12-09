@@ -1,0 +1,14 @@
+[project]
+name = "wallspring"
+version = "0.1.0"
+description = "Fresh desktop wallpapers for GNOME from Unsplash, Bing, NASA and Wallhaven"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+# PyGObject, GTK 4 and libadwaita come from the system (apt), see README.
+
+[project.scripts]
+wallspring-cli = "wallspring.cli:main"
+
+[project.gui-scripts]
+wallspring = "wallspring.app:main"

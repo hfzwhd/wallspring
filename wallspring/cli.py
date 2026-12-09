@@ -1,0 +1,56 @@
+"""Command line: `wallspring-cli next`, `wallspring-cli tick` (used by the timer)."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from . import __version__, config, core, history
+from .sources import SOURCES
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="wallspring-cli", description="Fresh wallpapers for GNOME.")
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("next", help="set a new wallpaper now")
+    n.add_argument("--source", choices=sorted(SOURCES), help="use this source once")
+    sub.add_parser("tick", help="set a new wallpaper only if the interval has passed")
+    sub.add_parser("current", help="show the current wallpaper and its credit")
+    sub.add_parser("sources", help="list sources")
+    args = p.parse_args(argv)
+
+    cfg = config.load()
+    if args.cmd == "sources":
+        for key, cls in SOURCES.items():
+            mark = "*" if key == cfg["source"] else " "
+            print(f"{mark} {key:10} {cls.description}")
+        return 0
+    if args.cmd == "current":
+        e = history.current()
+        if not e:
+            print("No wallpaper set by Wallspring yet.")
+            return 0
+        ph = e["photo"]
+        print(ph.get("title") or ph["id"])
+        if ph.get("author"):
+            print(f"by {ph['author']}" + (f" on {SOURCES[ph['source']].name}" if ph["source"] in SOURCES else ""))
+        print(ph.get("page_url", ""))
+        print(e["path"])
+        return 0
+    if args.cmd == "tick" and not core.is_due(cfg):
+        return 0
+    if args.cmd == "next" and args.source:
+        cfg = dict(cfg, source=args.source)
+    try:
+        e = core.refresh(cfg)
+    except core.RefreshError as err:
+        print(f"wallspring: {err}", file=sys.stderr)
+        return 1
+    ph = e["photo"]
+    print(f"Set: {ph.get('title') or ph['id']}" + (f" by {ph['author']}" if ph.get("author") else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
