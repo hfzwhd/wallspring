@@ -46,6 +46,17 @@ def get_json(url: str, params: dict | None = None, headers: dict[str, str] | Non
         raise NetworkError(f"Could not reach {urllib.parse.urlsplit(url).netloc}: {e}") from e
 
 
+def get_text(url: str, headers: dict[str, str] | None = None) -> str:
+    try:
+        with urllib.request.urlopen(_request(url, headers), timeout=TIMEOUT) as resp:
+            charset = resp.headers.get_content_charset() or "utf-8"
+            return resp.read().decode(charset, "replace")
+    except urllib.error.HTTPError as e:
+        raise NetworkError(f"{urllib.parse.urlsplit(url).netloc} answered {e.code}") from e
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise NetworkError(f"Could not reach {urllib.parse.urlsplit(url).netloc}: {e}") from e
+
+
 def download(url: str, dest: str, headers: dict[str, str] | None = None) -> str:
     """Download url to dest atomically. Returns dest."""
     os.makedirs(os.path.dirname(dest), exist_ok=True)

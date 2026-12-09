@@ -1,6 +1,6 @@
 [project]
 name = "wallspring"
-version = "0.1.0"
+version = "0.1.1"
 description = "Fresh desktop wallpapers for GNOME from Unsplash, Bing, NASA and Wallhaven"
 readme = "README.md"
 license = { text = "MIT" }

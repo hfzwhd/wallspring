@@ -1,11 +1,80 @@
-"""NASA Astronomy Picture of the Day. Works with NASA's shared DEMO_KEY."""
+"""NASA Astronomy Picture of the Day.
+
+Tries, in order:
+1. the APOD API at api.nasa.gov (works with NASA's shared DEMO_KEY),
+2. APOD's new home on science.nasa.gov (since 2026),
+3. the classic apod.nasa.gov archive pages.
+The API has been unreliable since APOD moved, so the fallbacks matter.
+"""
 
 from __future__ import annotations
+
+import datetime as dt
+import html
+import random
+import re
 
 from .. import net
 from .base import Photo, Source, SourceError
 
 API = "https://api.nasa.gov/planetary/apod"
+SITE = "https://apod.nasa.gov/apod/"
+SCIENCE_TODAY = "https://science.nasa.gov/apod/"
+SCIENCE_RANDOM = "https://science.nasa.gov/apod/random-apod/"
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august",
+          "september", "october", "november", "december"]
+SCIENCE_IMG = re.compile(
+    r"https://assets\.science\.nasa\.gov/dynamicimage/assets/science/cds/apod/apod/"
+    r"(\d{4})/([a-z]+)/([^\"'?\s<>]+\.(?:jpe?g|png))", re.I)
+SCIENCE_ARTICLE = re.compile(
+    r"https://science\.nasa\.gov/image-article/apod-(\d{4})-([a-z]+)-(\d{1,2})-([a-z0-9-]+)/", re.I)
+FIRST_DAY = dt.date(1995, 6, 20)
+
+
+def page_url(date: str) -> str:
+    return f"{SITE}ap{date[2:].replace('-', '')}.html"
+
+
+def parse_page(page: str, date: str) -> Photo | None:
+    """Read an apYYMMDD.html page. Returns None when that day is not a picture."""
+    m = re.search(r'<a\s+href="(image/[^"]+\.(?:jpe?g|png|gif))"', page, re.I)
+    if not m:
+        return None
+    title = ""
+    t = re.search(r"<title>(.*?)</title>", page, re.I | re.S)
+    if t:
+        title = html.unescape(t.group(1)).split(" - ", 1)[-1].strip()
+    author = "NASA"
+    c = re.search(r"Credit(.*?)</center>", page, re.I | re.S)
+    if c:
+        text = html.unescape(re.sub(r"<[^>]+>", " ", c.group(1)))
+        text = re.sub(r"^[^:]*:\s*", "", " ".join(text.split()))
+        if text:
+            author = text[:120]
+    return Photo(source="nasa", id=date, image_url=SITE + m.group(1), page_url=page_url(date),
+                 title=title, author=author)
+
+
+def parse_science_page(page: str) -> Photo | None:
+    """Read a science.nasa.gov APOD page (today's or the random one)."""
+    img = SCIENCE_IMG.search(page)
+    if not img:
+        return None
+    year, month, name = img.group(1), img.group(2).lower(), img.group(3)
+    # The original file, without the resize parameters the page uses.
+    image_url = img.group(0)
+    title, date, link = "", "", ""
+    for art in SCIENCE_ARTICLE.finditer(page):
+        if art.group(1) == year and art.group(2).lower() == month:
+            m = MONTHS.index(month) + 1 if month in MONTHS else 0
+            date = f"{year}-{m:02d}-{int(art.group(3)):02d}" if m else ""
+            title = art.group(4).replace("-", " ").strip().capitalize()
+            link = art.group(0)
+            break
+    if not title:
+        title = re.sub(r"[_-]+", " ", name.rsplit(".", 1)[0])
+    return Photo(source="nasa", id=date or f"{year}-{month}-{name}", image_url=image_url,
+                 page_url=link or SCIENCE_TODAY, title=title, author="NASA APOD")
 
 
 class NasaSource(Source):
@@ -14,8 +83,35 @@ class NasaSource(Source):
     description = "Space photos from NASA APOD. An optional free key raises the limit."
 
     def fetch(self, width, height, exclude):
-        api_key = self.secrets.get("nasa_key") or "DEMO_KEY"
         mode = self.settings.get("nasa_mode", "random")
+        errors = []
+        for attempt in (self._from_api, self._from_science, self._from_site):
+            try:
+                return attempt(mode, exclude)
+            except SourceError as e:
+                errors.append(e)
+        # Prefer a specific message (rate limit, video) over the generic one.
+        raise next((e for e in errors if "not responding" not in str(e)), errors[0])
+
+    # ---- science.nasa.gov ------------------------------------------------
+    def _from_science(self, mode, exclude) -> Photo:
+        url = SCIENCE_RANDOM if mode == "random" else SCIENCE_TODAY
+        found = None
+        for _ in range(3 if mode == "random" else 1):
+            try:
+                photo = parse_science_page(net.get_text(url))
+            except net.NetworkError:
+                break
+            if photo and photo.uid not in exclude:
+                return photo
+            found = found or photo
+        if found:
+            return found
+        raise SourceError("NASA's picture site is not responding right now. Try again later.")
+
+    # ---- APOD API -------------------------------------------------------
+    def _from_api(self, mode, exclude) -> Photo:
+        api_key = self.secrets.get("nasa_key") or "DEMO_KEY"
         params = {"api_key": api_key, "thumbs": "false"}
         if mode == "random":
             params["count"] = 10
@@ -24,7 +120,7 @@ class NasaSource(Source):
         except net.NetworkError as e:
             if " 429" in str(e):
                 raise SourceError("NASA's request limit was reached. Add your own free key in Preferences.") from e
-            raise SourceError(str(e)) from e
+            raise SourceError("NASA's picture service is not responding right now. Try again later.") from e
         items = data if isinstance(data, list) else [data]
         images = [i for i in items if i.get("media_type") == "image" and (i.get("hdurl") or i.get("url"))]
         if not images:
@@ -34,7 +130,30 @@ class NasaSource(Source):
             source=self.key,
             id=pick["date"],
             image_url=pick.get("hdurl") or pick["url"],
-            page_url=f"https://apod.nasa.gov/apod/ap{pick['date'][2:].replace('-', '')}.html",
+            page_url=page_url(pick["date"]),
             title=pick.get("title", ""),
             author=(pick.get("copyright") or "NASA").strip().replace("\n", " "),
         )
+
+    # ---- apod.nasa.gov pages -------------------------------------------------
+    def _from_site(self, mode, exclude) -> Photo:
+        today = dt.date.today()
+        if mode == "random":
+            span = (today - FIRST_DAY).days
+            days = [FIRST_DAY + dt.timedelta(days=random.randint(0, span)) for _ in range(6)]
+        else:
+            days = [today, today - dt.timedelta(days=1)]  # today's page may not be up yet
+        found = None
+        for day in days:
+            date = day.isoformat()
+            try:
+                photo = parse_page(net.get_text(page_url(date)), date)
+            except net.NetworkError:
+                continue
+            if photo:
+                if photo.uid not in exclude:
+                    return photo
+                found = found or photo
+        if found:
+            return found
+        raise SourceError("NASA's picture site is not responding right now. Try again later.")
