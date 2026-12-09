@@ -22,8 +22,8 @@ credit and location, a download folder you choose, automatic clean-up of old dow
 
 1. Download `Wallspring-<version>-x86_64.AppImage` from the
    [latest release](https://github.com/hfzwhd/wallspring/releases/latest).
-2. Make it executable: right-click → Properties → "Executable as Program", or
-   `chmod +x Wallspring-*.AppImage`.
+2. Make it executable. In Files, right-click the AppImage, choose **Properties** and turn on
+   **Executable as Program**. Or in a terminal: `chmod +x Wallspring-*.AppImage`.
 3. Double-click it.
 
 On first launch Wallspring adds itself to the app grid and turns on its background timer, both
