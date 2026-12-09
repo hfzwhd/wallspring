@@ -23,7 +23,7 @@ TODAY = HEAD + """<video><source src="https://assets.science.nasa.gov/content/da
 <a href="https://science.nasa.gov/image-article/apod-2026-december-8-carina-nebula/"><img src="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/december/Carina_Roman_2000.jpg?w=360"></a>
 </body></html>"""
 
-ARTICLE = """<html><head><meta property="og:title" content="Carina Nebula Complex from Roman Space Telescope - NASA Science" />
+ARTICLE = """<html><head><meta property="og:title" content="APOD: 2026 December 8 - Carina Nebula Complex from Roman Space Telescope - NASA Science" />
 <meta property="og:image" content="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/december/Carina_Roman_2000.jpg?w=1024&h=637&fit=clip" /></head><body></body></html>"""
 
 VIDEO_ARTICLE = """<html><head><meta property="og:image" content="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/june/eagle.jpg?w=960" /></head></html>"""

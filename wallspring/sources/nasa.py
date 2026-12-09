@@ -112,7 +112,9 @@ def parse_article(page: str, date: str, url: str, title: str) -> Photo | None:
         if img.group(1) == year and img.group(2).lower() == month:
             t = re.search(r'<meta property="og:title" content="([^"]+)"', head)
             if t:
-                title = html.unescape(t.group(1)).replace(" - NASA Science", "").strip() or title
+                clean = html.unescape(t.group(1)).replace(" - NASA Science", "")
+                clean = re.sub(r"^APOD:\s*\d{4}\s+\w+\s+\d{1,2}\s*-\s*", "", clean).strip()
+                title = clean or title
             return Photo(source="nasa", id=date, image_url=img.group(0), page_url=url, title=title,
                          author="NASA APOD")
     return None
