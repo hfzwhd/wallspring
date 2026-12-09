@@ -55,26 +55,42 @@ def parse_page(page: str, date: str) -> Photo | None:
                  title=title, author=author)
 
 
-def parse_science_page(page: str) -> Photo | None:
-    """Read a science.nasa.gov APOD page (today's or the random one)."""
-    img = SCIENCE_IMG.search(page)
-    if not img:
+def _science_date(year: str, month: str, day: str) -> str:
+    m = MONTHS.index(month.lower()) + 1 if month.lower() in MONTHS else 0
+    return f"{year}-{m:02d}-{int(day):02d}" if m else ""
+
+
+def science_entries(page: str) -> list[Photo]:
+    """APOD pictures linked from a science.nasa.gov page, in page order.
+
+    Each picture is an image-article link followed by its <img>. The page's <head>
+    always shows the same site-wide image, so it is skipped. Videos have no
+    still image and are left out.
+    """
+    body_start = page.find("</head>")
+    body = page[body_start:] if body_start >= 0 else page
+    arts = list(SCIENCE_ARTICLE.finditer(body))
+    out, seen = [], set()
+    for i, art in enumerate(arts):
+        stop = arts[i + 1].start() if i + 1 < len(arts) else len(body)
+        img = SCIENCE_IMG.search(body, art.end(), min(stop, art.end() + 2000))
+        if not img:
+            continue
+        date = _science_date(art.group(1), art.group(2), art.group(3))
+        if not date or date in seen:
+            continue
+        seen.add(date)
+        out.append(Photo(source="nasa", id=date, image_url=img.group(0), page_url=art.group(0),
+                         title=art.group(4).replace("-", " ").strip().capitalize(), author="NASA APOD"))
+    return out
+
+
+def parse_science_page(page: str, newest: bool = False) -> Photo | None:
+    """The page's main picture: the first one, or with newest=True the most recent."""
+    entries = science_entries(page)
+    if not entries:
         return None
-    year, month, name = img.group(1), img.group(2).lower(), img.group(3)
-    # The original file, without the resize parameters the page uses.
-    image_url = img.group(0)
-    title, date, link = "", "", ""
-    for art in SCIENCE_ARTICLE.finditer(page):
-        if art.group(1) == year and art.group(2).lower() == month:
-            m = MONTHS.index(month) + 1 if month in MONTHS else 0
-            date = f"{year}-{m:02d}-{int(art.group(3)):02d}" if m else ""
-            title = art.group(4).replace("-", " ").strip().capitalize()
-            link = art.group(0)
-            break
-    if not title:
-        title = re.sub(r"[_-]+", " ", name.rsplit(".", 1)[0])
-    return Photo(source="nasa", id=date or f"{year}-{month}-{name}", image_url=image_url,
-                 page_url=link or SCIENCE_TODAY, title=title, author="NASA APOD")
+    return max(entries, key=lambda p: p.id) if newest else entries[0]
 
 
 class NasaSource(Source):
@@ -99,7 +115,7 @@ class NasaSource(Source):
         found = None
         for _ in range(3 if mode == "random" else 1):
             try:
-                photo = parse_science_page(net.get_text(url))
+                photo = parse_science_page(net.get_text(url), newest=(mode != "random"))
             except net.NetworkError:
                 break
             if photo and photo.uid not in exclude:

@@ -13,9 +13,15 @@ PAGE = """<html><head><title> APOD: 2026 December 9 - The Horsehead &amp; Flame
 <a href="https://example.com">Jane Astro</a>
 </center></body></html>"""
 
-SCIENCE = """<html><a href="https://science.nasa.gov/image-article/apod-2018-december-1-mount-everest-star-trails/">x</a>
-<img src="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2018/december/EverestStarTrailsJeffDai.jpg?w=2000&h=1333&fit=clip">
-<a href="https://science.nasa.gov/image-article/apod-2026-june-3-other/">nav</a></html>"""
+HEAD = """<html><head><meta property="og:image" content="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/june/eagle.jpg?w=960&h=1024&fit=clip" /></head><body><h1>Random APOD</h1>"""
+
+SCIENCE = HEAD + """<a href="https://science.nasa.gov/image-article/apod-2018-december-1-mount-everest-star-trails/"><img width="360" src="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2018/december/EverestStarTrailsJeffDai.jpg?w=360&amp;h=362&amp;fit=clip"></a>
+<a href="https://science.nasa.gov/image-article/apod-2018-december-2-other/"><img src="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2018/december/other.jpg?w=360"></a></body></html>"""
+
+TODAY = HEAD + """<video><source src="https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2026/december/transits.mp4"></video>
+<a href="https://science.nasa.gov/image-article/apod-2026-april-19-eye-on-the-milky-way/"><img src="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/april/eye.jpg?w=360"></a>
+<a href="https://science.nasa.gov/image-article/apod-2026-december-8-carina-nebula/"><img src="https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/december/Carina_Roman_2000.jpg?w=360"></a>
+</body></html>"""
 
 VIDEO = "<html><title>APOD: x - Video</title><iframe src='https://youtube.com/x'></iframe></html>"
 
@@ -36,6 +42,11 @@ class NasaSiteTest(unittest.TestCase):
         self.assertEqual(p.title, "Mount everest star trails")
         self.assertIn("apod-2018-december-1", p.page_url)
 
+    def test_today_takes_newest_and_skips_head_image(self):
+        p = parse_science_page(TODAY, newest=True)
+        self.assertEqual(p.id, "2026-12-08")
+        self.assertTrue(p.image_url.endswith("/2026/december/Carina_Roman_2000.jpg"))
+
     def test_video_page(self):
         self.assertIsNone(parse_page(VIDEO, "2026-12-09"))
 
@@ -51,7 +62,7 @@ class NasaSiteTest(unittest.TestCase):
         with mock.patch.object(net, "get_json", side_effect=down), \
                 mock.patch.object(net, "get_text", return_value=SCIENCE):
             p = make("nasa", {"nasa_mode": "today"}, {}).fetch(1, 1, set())
-        self.assertIn("EverestStarTrails", p.image_url)
+        self.assertTrue(p.image_url.endswith("/other.jpg"))  # today mode takes the newest
 
     def test_friendly_error_when_both_down(self):
         down = net.NetworkError("api.nasa.gov answered 503: upstream connect error")
