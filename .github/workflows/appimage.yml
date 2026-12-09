@@ -22,7 +22,7 @@ jobs:
 
       - name: Check NASA sources against the live sites (informational)
         continue-on-error: true
-        run: python3 tests/live_nasa_check.py; python3 tests/live_dump_tmp.py
+        run: python3 tests/live_nasa_check.py
 
       - name: Install build tools
         run: |

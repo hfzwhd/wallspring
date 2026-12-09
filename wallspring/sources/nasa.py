@@ -93,6 +93,31 @@ def parse_science_page(page: str, newest: bool = False) -> Photo | None:
     return max(entries, key=lambda p: p.id) if newest else entries[0]
 
 
+def article_links(page: str) -> list[tuple[str, str, str]]:
+    """(date, url, title) of APOD article links on a page, newest first."""
+    out = {}
+    for art in SCIENCE_ARTICLE.finditer(page):
+        date = _science_date(art.group(1), art.group(2), art.group(3))
+        if date:
+            out.setdefault(date, (date, art.group(0), art.group(4).replace("-", " ").strip().capitalize()))
+    return sorted(out.values(), reverse=True)
+
+
+def parse_article(page: str, date: str, url: str, title: str) -> Photo | None:
+    """Read an image-article page. Its og:image is the APOD picture itself."""
+    head = page[:page.find("</head>")] if "</head>" in page else page
+    year, month = date[:4], MONTHS[int(date[5:7]) - 1]
+    for img in SCIENCE_IMG.finditer(head):
+        # A video APOD falls back to a site-wide image from another month; skip it.
+        if img.group(1) == year and img.group(2).lower() == month:
+            t = re.search(r'<meta property="og:title" content="([^"]+)"', head)
+            if t:
+                title = html.unescape(t.group(1)).replace(" - NASA Science", "").strip() or title
+            return Photo(source="nasa", id=date, image_url=img.group(0), page_url=url, title=title,
+                         author="NASA APOD")
+    return None
+
+
 class NasaSource(Source):
     key = "nasa"
     name = "NASA picture of the day"
@@ -111,11 +136,12 @@ class NasaSource(Source):
 
     # ---- science.nasa.gov ------------------------------------------------
     def _from_science(self, mode, exclude) -> Photo:
-        url = SCIENCE_RANDOM if mode == "random" else SCIENCE_TODAY
+        if mode != "random":
+            return self._science_latest(exclude)
         found = None
-        for _ in range(3 if mode == "random" else 1):
+        for _ in range(3):
             try:
-                photo = parse_science_page(net.get_text(url), newest=(mode != "random"))
+                photo = parse_science_page(net.get_text(SCIENCE_RANDOM))
             except net.NetworkError:
                 break
             if photo and photo.uid not in exclude:
@@ -123,6 +149,21 @@ class NasaSource(Source):
             found = found or photo
         if found:
             return found
+        raise SourceError("NASA's picture site is not responding right now. Try again later.")
+
+    def _science_latest(self, exclude) -> Photo:
+        """Today's picture, or the most recent one when today's is a video."""
+        try:
+            links = article_links(net.get_text(SCIENCE_TODAY))
+        except net.NetworkError as e:
+            raise SourceError("NASA's picture site is not responding right now. Try again later.") from e
+        for date, url, title in links[:3]:
+            try:
+                photo = parse_article(net.get_text(url), date, url, title)
+            except net.NetworkError:
+                continue
+            if photo:
+                return photo
         raise SourceError("NASA's picture site is not responding right now. Try again later.")
 
     # ---- APOD API -------------------------------------------------------
