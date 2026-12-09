@@ -127,13 +127,26 @@ def install(appimage: str) -> bool:
         changed |= _write_if_changed(p["icon"], icon.read_bytes())
     if changed:
         _run("update-desktop-database", str(p["desktop"].parent))
+    if p["icon"].exists():
+        set_file_icon(appimage, p["icon"])
     if changed_units:
         _run("systemctl", "--user", "daemon-reload")
     return changed or changed_units
 
 
-def uninstall() -> None:
+def set_file_icon(appimage: str, icon: Path) -> None:
+    """Show the Wallspring icon on the AppImage file in Files (Nautilus).
+
+    Files can't read the icon inside an AppImage, so it shows a generic one. GNOME's
+    per-file metadata::custom-icon attribute fixes that without touching the file.
+    """
+    _run("gio", "set", "-t", "string", appimage, "metadata::custom-icon", icon.as_uri())
+
+
+def uninstall(appimage: str | None = None) -> None:
     _run("systemctl", "--user", "disable", "--now", "wallspring.timer")
+    if appimage:
+        _run("gio", "set", "-t", "unset", appimage, "metadata::custom-icon")
     for path in paths().values():
         try:
             path.unlink()

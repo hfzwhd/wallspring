@@ -24,8 +24,11 @@ class HostEnvTest(unittest.TestCase):
 class IntegrateTest(unittest.TestCase):
     def test_install_writes_units_pointing_at_appimage(self):
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.dict(os.environ, {"XDG_DATA_HOME": f"{tmp}/d", "XDG_CONFIG_HOME": f"{tmp}/c"}), \
+                mock.patch.dict(os.environ, {"XDG_DATA_HOME": f"{tmp}/d", "XDG_CONFIG_HOME": f"{tmp}/c",
+                                             "APPDIR": tmp}), \
                 mock.patch.object(integrate, "_run") as run:
+            with open(f"{tmp}/io.github.hfzwhd.Wallspring.svg", "w") as f:
+                f.write("<svg/>")
             app = "/home/x/Apps/Wall spring.AppImage"
             self.assertTrue(integrate.install(app))
             p = integrate.paths()
@@ -33,6 +36,8 @@ class IntegrateTest(unittest.TestCase):
             self.assertIn('Exec="/home/x/Apps/Wall spring.AppImage"\n', p["desktop"].read_text())
             self.assertTrue(p["timer"].exists())
             run.assert_any_call("systemctl", "--user", "daemon-reload")
+            run.assert_any_call("gio", "set", "-t", "string", app, "metadata::custom-icon",
+                                p["icon"].as_uri())
             self.assertFalse(integrate.install(app))  # nothing changed the second time
             integrate.uninstall()
             self.assertFalse(p["service"].exists())

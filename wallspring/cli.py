@@ -22,8 +22,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if args.cmd == "uninstall":
-        from . import integrate
-        integrate.uninstall()
+        from . import hostenv, integrate
+        integrate.uninstall(hostenv.appimage_path())
         print("Removed the Wallspring app-grid entry and timer. Settings and photos were kept.")
         return 0
     cfg = config.load()
