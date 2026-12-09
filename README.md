@@ -3,6 +3,8 @@
 Fresh desktop wallpapers for GNOME. Wallspring picks a photo from the source you choose, sets it as your
 wallpaper (light and dark style), and can change it every hour, day or week in the background.
 
+![Wallspring showing the current wallpaper, its credit, and earlier wallpapers](docs/screenshot.png)
+
 Sources:
 
 | Source | Key needed? | Notes |
