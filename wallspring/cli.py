@@ -18,8 +18,14 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("tick", help="set a new wallpaper only if the interval has passed")
     sub.add_parser("current", help="show the current wallpaper and its credit")
     sub.add_parser("sources", help="list sources")
+    sub.add_parser("uninstall", help="remove the app-grid entry and background timer (AppImage)")
     args = p.parse_args(argv)
 
+    if args.cmd == "uninstall":
+        from . import integrate
+        integrate.uninstall()
+        print("Removed the Wallspring app-grid entry and timer. Settings and photos were kept.")
+        return 0
     cfg = config.load()
     if args.cmd == "sources":
         for key, cls in SOURCES.items():

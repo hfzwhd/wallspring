@@ -5,13 +5,16 @@ from __future__ import annotations
 import shutil
 import subprocess
 
+from .hostenv import host_env
+
 UNIT = "wallspring.timer"
 
 
 def _systemctl(*args: str) -> bool:
     if not shutil.which("systemctl"):
         return False
-    r = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
+    r = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True,
+                       env=host_env())
     return r.returncode == 0
 
 

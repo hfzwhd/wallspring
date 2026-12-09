@@ -6,6 +6,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .hostenv import host_env
+
 BG = "org.gnome.desktop.background"
 LOCK = "org.gnome.desktop.screensaver"
 
@@ -17,7 +19,8 @@ class WallpaperError(Exception):
 def _gsettings(schema: str, key: str, value: str) -> None:
     if not shutil.which("gsettings"):
         raise WallpaperError("gsettings was not found. Is this a GNOME desktop?")
-    r = subprocess.run(["gsettings", "set", schema, key, value], capture_output=True, text=True)
+    r = subprocess.run(["gsettings", "set", schema, key, value], capture_output=True, text=True,
+                       env=host_env())
     if r.returncode != 0:
         raise WallpaperError(r.stderr.strip() or f"gsettings set {schema} {key} failed")
 

@@ -16,7 +16,25 @@ Features: a Next Wallpaper button, a list of earlier wallpapers you can set agai
 credit and location, a download folder you choose, automatic clean-up of old downloads, and a
 `wallspring-cli` command for scripts and keyboard shortcuts.
 
-## Install (Ubuntu 26.10 / any GNOME desktop)
+## Install
+
+### AppImage (recommended)
+
+1. Download `Wallspring-<version>-x86_64.AppImage` from the
+   [latest release](https://github.com/hfzwhd/wallspring/releases/latest).
+2. Make it executable: right-click → Properties → "Executable as Program", or
+   `chmod +x Wallspring-*.AppImage`.
+3. Double-click it.
+
+On first launch Wallspring adds itself to the app grid and turns on its background timer, both
+pointing at the AppImage file. If you move the file, open it once from the new place. To remove
+the app-grid entry and timer, run `./Wallspring-*.AppImage --cli uninstall`, then delete the file.
+
+If it does not start, check that FUSE is installed (`sudo apt install fuse3`), or run it with `--appimage-extract-and-run`.
+
+The AppImage bundles Python, GTK 4 and libadwaita, so nothing else needs installing.
+
+### From source
 
 ```sh
 git clone https://github.com/hfzwhd/wallspring.git
@@ -46,6 +64,8 @@ endorsed by Unsplash.
 
 ## Command line
 
+With the AppImage, use `./Wallspring-*.AppImage --cli <command>`; from source, `wallspring-cli <command>`.
+
 ```sh
 wallspring-cli next                  # new wallpaper now
 wallspring-cli next --source nasa    # one-off from another source
@@ -66,6 +86,7 @@ Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard 
 ## Development
 
 ```sh
+packaging/appimage/build.sh                  # build the AppImage (Ubuntu 24.04, x86_64)
 python3 -m unittest discover -s tests -t .   # tests need no network or GTK
 python3 -m wallspring.app                   # run from the source tree
 ```

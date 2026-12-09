@@ -1,0 +1,40 @@
+#!/bin/bash
+# Wallspring AppImage entry point.
+#   Wallspring.AppImage              open the app
+#   Wallspring.AppImage --cli ARGS   run wallspring-cli (next, tick, current, sources, ...)
+HERE="$(dirname "$(readlink -f "$0")")"
+LIBS="$HERE/usr/lib/x86_64-linux-gnu"
+
+# Remember the caller's environment, so commands we start on the host (gsettings,
+# systemctl, the browser) do not see the bundled libraries.
+BUNDLE_VARS="LD_LIBRARY_PATH PYTHONHOME PYTHONPATH PYTHONNOUSERSITE GI_TYPELIB_PATH \
+GDK_PIXBUF_MODULE_FILE GIO_MODULE_DIR GSETTINGS_SCHEMA_DIR XDG_DATA_DIRS GDK_DEBUG GSK_RENDERER"
+for v in $BUNDLE_VARS; do
+  if [ -n "${!v+x}" ]; then export "WALLSPRING_ORIG_$v=${!v}"; fi
+done
+export WALLSPRING_BUNDLE_VARS="$BUNDLE_VARS"
+
+export LD_LIBRARY_PATH="$LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONHOME="$HERE/usr"
+export PYTHONPATH="$HERE/usr/share/wallspring:$HERE/usr/lib/python3/dist-packages"
+export PYTHONNOUSERSITE=1
+export GI_TYPELIB_PATH="$LIBS/girepository-1.0"
+export GIO_MODULE_DIR="$LIBS/gio/modules"
+export XDG_DATA_DIRS="$HERE/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export GSETTINGS_SCHEMA_DIR="$HERE/usr/share/glib-2.0/schemas"
+# Use the desktop portals for links and file pickers (they run on the host), and the
+# cairo renderer so the host's GPU drivers are never loaded into the bundled GTK.
+export GDK_DEBUG="portals,gl-disable${GDK_DEBUG:+,$GDK_DEBUG}"
+export GSK_RENDERER="${GSK_RENDERER:-cairo}"
+
+cache_dir="${XDG_RUNTIME_DIR:-/tmp}/wallspring-appimage-$UID"
+mkdir -p "$cache_dir"
+export GDK_PIXBUF_MODULE_FILE="$cache_dir/loaders.cache"
+sed "s|@APPDIR@|$HERE|g" "$LIBS/gdk-pixbuf-2.0/2.10.0/loaders.cache.in" > "$GDK_PIXBUF_MODULE_FILE"
+
+PY="$HERE/usr/bin/python3.12"
+if [ "${1:-}" = "--cli" ]; then
+  shift
+  exec "$PY" -s -m wallspring.cli "$@"
+fi
+exec "$PY" -s -m wallspring.app "$@"

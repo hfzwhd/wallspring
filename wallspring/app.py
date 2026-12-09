@@ -13,7 +13,7 @@ gi.require_version("Adw", "1")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, APP_NAME, __version__, config, core, history, timer  # noqa: E402
+from . import APP_ID, APP_NAME, __version__, config, core, history, hostenv, integrate, timer  # noqa: E402
 from .sources import SOURCES, UnsplashSource  # noqa: E402
 
 INTERVAL_LABELS = [
@@ -366,8 +366,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         key = INTERVAL_LABELS[row.get_selected()][0]
         self._set(interval=key)
         if not timer.set_enabled(key != "manual") and key != "manual":
-            self.add_toast(Adw.Toast(title="Could not start the background timer. Was Wallspring installed "
-                                           "with install.sh?"))
+            self.add_toast(Adw.Toast(title="Could not start the background timer (systemd user session)."))
 
     def _choose_folder(self, *_):
         dlg = Gtk.FileDialog(title="Download folder")
@@ -431,6 +430,9 @@ class WallspringApp(Adw.Application):
         win = self.props.active_window or MainWindow(self)
         win.present()
         self._detect_screen_size()
+        appimage = hostenv.appimage_path()
+        if appimage:
+            integrate.install(appimage)
         # First run: turn on the timer so the default interval works.
         if not self.cfg.get("_timer_initialised"):
             if self.cfg.get("interval") != "manual":
