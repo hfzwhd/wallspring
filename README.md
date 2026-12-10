@@ -85,6 +85,41 @@ Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard 
   it only changes the wallpaper when your chosen interval has passed. Choosing "Only when I ask" turns it off.
 - GNOME shows one wallpaper on all monitors. Use **Fit → Span monitors** to stretch one photo across them.
 
+## Project layout
+
+```
+.
+├── wallspring/                  the app (Python package)
+│   ├── app.py                   GTK 4 / libadwaita window and preferences
+│   ├── cli.py                   wallspring-cli: next, tick, current, sources, uninstall
+│   ├── core.py                  fetch → download → set wallpaper → record history
+│   ├── config.py                settings (JSON) and keys (GNOME Keyring)
+│   ├── history.py               earlier wallpapers list
+│   ├── wallpaper.py             sets the wallpaper with gsettings
+│   ├── timer.py                 turns the systemd user timer on/off
+│   ├── integrate.py             AppImage: app-grid entry, icon, timer units
+│   ├── hostenv.py               clean environment for host commands
+│   ├── net.py                   HTTP helpers (standard library only)
+│   └── sources/
+│       ├── base.py              Photo and Source base classes
+│       ├── bing.py              Bing photo of the day
+│       ├── nasa.py              NASA APOD (API, science.nasa.gov, archive)
+│       ├── unsplash.py          Unsplash, with your own Access Key
+│       └── wallhaven.py         Wallhaven, safe-for-work only
+├── data/
+│   ├── icons/                   app icon (SVG)
+│   ├── systemd/                 wallspring.service + wallspring.timer
+│   └── io.github.hfzwhd.Wallspring.desktop
+├── packaging/appimage/
+│   ├── build.sh                 builds the AppImage from Ubuntu 24.04 packages
+│   └── AppRun                   AppImage entry point
+├── tests/                       unit tests (no network or GTK needed)
+├── docs/screenshot.png
+├── .github/workflows/appimage.yml   tests, builds, and attaches the AppImage to releases
+├── install.sh                   install from source into ~/.local
+└── pyproject.toml
+```
+
 ## Development
 
 ```sh
