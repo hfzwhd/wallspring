@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import re
 import time
@@ -22,12 +23,33 @@ def screen_size(cfg: dict) -> tuple[int, int]:
     return (w, h) if w > 0 and h > 0 else FALLBACK_SIZE
 
 
-def is_due(cfg: dict, now: float | None = None) -> bool:
-    period = config.INTERVALS.get(cfg.get("interval", "daily"), 0)
+def next_change(cfg: dict) -> float | None:
+    """When the next automatic change is due (epoch seconds), or None if off.
+
+    "Every day" means once per calendar day: the first check after local midnight
+    changes it, not 24 hours after the last change. "Every week" works the same
+    way, seven days on. Hourly intervals count from the last change.
+    """
+    interval = cfg.get("interval", "daily")
+    period = config.INTERVALS.get(interval, 0)
     if period == 0:
+        return None
+    last = float(cfg.get("last_change") or 0)
+    if last <= 0:
+        return 0.0
+    if interval in ("daily", "weekly"):
+        days = 1 if interval == "daily" else 7
+        day = dt.datetime.fromtimestamp(last).date() + dt.timedelta(days=days)
+        return dt.datetime.combine(day, dt.time()).timestamp()
+    return last + period
+
+
+def is_due(cfg: dict, now: float | None = None) -> bool:
+    due = next_change(cfg)
+    if due is None:
         return False
     now = time.time() if now is None else now
-    return now - float(cfg.get("last_change") or 0) >= period
+    return now >= due
 
 
 def _filename(photo: Photo) -> str:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 
 from . import __version__, config, core, history
 from .sources import SOURCES
@@ -45,6 +46,11 @@ def main(argv: list[str] | None = None) -> int:
         print(e["path"])
         return 0
     if args.cmd == "tick" and not core.is_due(cfg):
+        due = core.next_change(cfg)
+        if due is None:
+            print("Automatic changes are off.")
+        else:
+            print("Not due yet. Next change after " + time.strftime("%Y-%m-%d %H:%M", time.localtime(due)))
         return 0
     if args.cmd == "next" and args.source:
         cfg = dict(cfg, source=args.source)

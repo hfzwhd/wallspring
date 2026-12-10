@@ -62,6 +62,26 @@ def credit_markup(photo: dict) -> str:
     return " ".join(parts)
 
 
+def schedule_text(cfg: dict) -> str:
+    due = core.next_change(cfg)
+    if due is None:
+        return "Automatic changes are off"
+    label = dict(INTERVAL_LABELS).get(cfg.get("interval"), "").lower()
+    if not timer.is_enabled():
+        return f"Set to change {label}, but the background timer is off. Choose the interval again in Preferences."
+    when = GLib.DateTime.new_from_unix_local(int(max(due, 0)))
+    now = GLib.DateTime.new_now_local()
+    if due <= now.to_unix():
+        nxt = "within 15 minutes"
+    elif when.get_day_of_year() == now.get_day_of_year() and when.get_year() == now.get_year():
+        nxt = "today at " + when.format("%H:%M")
+    elif when.difference(now) < 2 * 86400 * 1_000_000:
+        nxt = "tomorrow at " + when.format("%H:%M")
+    else:
+        nxt = when.format("%A %e %B at %H:%M").replace("  ", " ")
+    return f"Changes {label}. Next change {nxt}"
+
+
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app: "WallspringApp"):
         super().__init__(application=app, title=APP_NAME, default_width=860, default_height=680)
@@ -177,10 +197,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.title_lbl.set_label("")
             self.credit_lbl.set_label("")
             self.location_lbl.set_visible(False)
-        label = dict(INTERVAL_LABELS).get(self.app.cfg.get("interval"), "")
-        on = self.app.cfg.get("interval") != "manual"
-        self.schedule_lbl.set_label(f"Changes automatically: {label.lower()}" if on
-                                    else "Automatic changes are off")
+        self.schedule_lbl.set_label(schedule_text(self.app.cfg))
         self._fill_history()
 
     def _fill_history(self):

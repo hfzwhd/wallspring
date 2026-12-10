@@ -51,11 +51,20 @@ class ConfigTest(TempHome):
 
 class DueTest(unittest.TestCase):
     def test_is_due(self):
-        now = 1_000_000
-        self.assertFalse(core.is_due({"interval": "manual", "last_change": 0}, now))
-        self.assertTrue(core.is_due({"interval": "daily", "last_change": now - 86400}, now))
-        self.assertFalse(core.is_due({"interval": "daily", "last_change": now - 100}, now))
-        self.assertTrue(core.is_due({"interval": "hourly", "last_change": 0}, now))
+        import datetime as dt
+        evening = dt.datetime(2026, 12, 9, 22, 47).timestamp()
+        before_midnight = dt.datetime(2026, 12, 9, 23, 59).timestamp()
+        after_midnight = dt.datetime(2026, 12, 10, 0, 5).timestamp()
+        self.assertFalse(core.is_due({"interval": "manual", "last_change": 0}, after_midnight))
+        self.assertTrue(core.is_due({"interval": "daily", "last_change": 0}, evening))
+        # Daily = new calendar day, not 24 hours later.
+        self.assertFalse(core.is_due({"interval": "daily", "last_change": evening}, before_midnight))
+        self.assertTrue(core.is_due({"interval": "daily", "last_change": evening}, after_midnight))
+        self.assertFalse(core.is_due({"interval": "weekly", "last_change": evening}, after_midnight))
+        self.assertTrue(core.is_due({"interval": "weekly", "last_change": evening},
+                                    dt.datetime(2026, 12, 16, 0, 1).timestamp()))
+        self.assertFalse(core.is_due({"interval": "hourly", "last_change": evening}, evening + 3000))
+        self.assertTrue(core.is_due({"interval": "hourly", "last_change": evening}, evening + 3600))
 
 
 class RefreshTest(TempHome):
