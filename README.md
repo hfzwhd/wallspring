@@ -72,6 +72,8 @@ With the AppImage, use `./Wallspring-*.AppImage --cli <command>`; from source, `
 wallspring-cli next                  # new wallpaper now
 wallspring-cli next --source nasa    # one-off from another source
 wallspring-cli current               # show the current photo and its credit
+wallspring-cli status                # is the background timer running? when is the next change?
+wallspring-cli setup                 # (re)install and start the background timer, showing any error
 wallspring-cli sources               # list sources
 ```
 

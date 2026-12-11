@@ -19,6 +19,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("tick", help="set a new wallpaper only if the interval has passed")
     sub.add_parser("current", help="show the current wallpaper and its credit")
     sub.add_parser("sources", help="list sources")
+    sub.add_parser("setup", help="install and start the background timer, and report problems")
+    sub.add_parser("status", help="show whether automatic changes are working")
     sub.add_parser("uninstall", help="remove the app-grid entry and background timer (AppImage)")
     args = p.parse_args(argv)
 
@@ -28,6 +30,28 @@ def main(argv: list[str] | None = None) -> int:
         print("Removed the Wallspring app-grid entry and timer. Settings and photos were kept.")
         return 0
     cfg = config.load()
+    if args.cmd in ("setup", "status"):
+        from . import hostenv, integrate, timer
+        if args.cmd == "setup":
+            appimage = hostenv.appimage_path()
+            if appimage:
+                integrate.install(appimage)
+                print(f"Timer units point at {appimage}")
+            ok, err = timer.ensure(cfg.get("interval", "daily"))
+            if not ok:
+                print(f"Could not start wallspring.timer: {err}", file=sys.stderr)
+                return 1
+        due = core.next_change(cfg)
+        print(f"Interval: {cfg.get('interval')}")
+        print(f"Timer enabled: {timer.is_enabled()}, running: {timer.is_active()}")
+        if due is None:
+            nxt = "off"
+        elif due <= time.time():
+            nxt = "due now (the timer checks every 15 minutes)"
+        else:
+            nxt = time.strftime("%Y-%m-%d %H:%M", time.localtime(due))
+        print(f"Next change: {nxt}")
+        return 0
     if args.cmd == "sources":
         for key, cls in SOURCES.items():
             mark = "*" if key == cfg["source"] else " "

@@ -67,8 +67,8 @@ def schedule_text(cfg: dict) -> str:
     if due is None:
         return "Automatic changes are off"
     label = dict(INTERVAL_LABELS).get(cfg.get("interval"), "").lower()
-    if not timer.is_enabled():
-        return f"Set to change {label}, but the background timer is off. Choose the interval again in Preferences."
+    if not (timer.is_enabled() and timer.is_active()):
+        return f"Set to change {label}, but the background timer is not running. Reopen Wallspring to retry."
     when = GLib.DateTime.new_from_unix_local(int(max(due, 0)))
     now = GLib.DateTime.new_now_local()
     if due <= now.to_unix():
@@ -382,8 +382,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
     def _on_interval(self, row, _p):
         key = INTERVAL_LABELS[row.get_selected()][0]
         self._set(interval=key)
-        if not timer.set_enabled(key != "manual") and key != "manual":
-            self.add_toast(Adw.Toast(title="Could not start the background timer (systemd user session)."))
+        ok, err = timer.ensure(key)
+        if not ok:
+            self.add_toast(Adw.Toast(title=f"Could not start the background timer: {err or 'unknown error'}"))
 
     def _choose_folder(self, *_):
         dlg = Gtk.FileDialog(title="Download folder")
@@ -450,11 +451,12 @@ class WallspringApp(Adw.Application):
         appimage = hostenv.appimage_path()
         if appimage:
             integrate.install(appimage)
-        # First run: turn on the timer so the default interval works.
-        if not self.cfg.get("_timer_initialised"):
-            if self.cfg.get("interval") != "manual":
-                timer.set_enabled(True)
-            self.update_cfg(_timer_initialised=True)
+        # Every launch: make sure the background timer matches the setting.
+        ok, err = timer.ensure(self.cfg.get("interval", "daily"))
+        if isinstance(win, MainWindow):
+            if not ok:
+                win.toast(f"Could not start the background timer: {err or 'unknown error'}")
+            win.refresh_view()
 
     def _detect_screen_size(self):
         display = Gdk.Display.get_default()
