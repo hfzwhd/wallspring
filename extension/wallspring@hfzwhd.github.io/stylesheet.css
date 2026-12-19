@@ -1,0 +1,137 @@
+.wallspring-panel-label {
+  font-feature-settings: "tnum";
+  padding-left: 6px;
+}
+
+.wallspring-menu {
+  min-width: 360px;
+}
+
+.wallspring-header {
+  spacing: 10px;
+}
+
+.wallspring-header-title {
+  font-weight: bold;
+  font-size: 1.1em;
+}
+
+.wallspring-icon-button {
+  padding: 6px;
+  border-radius: 99px;
+}
+
+.wallspring-photo {
+  height: 180px;
+  border-radius: 12px;
+  background-size: cover;
+  background-color: rgba(127, 127, 127, 0.2);
+}
+
+.wallspring-caption {
+  padding: 24px 14px 10px;
+  border-radius: 0 0 12px 12px;
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba(0, 0, 0, 0);
+  background-gradient-end: rgba(0, 0, 0, 0.7);
+  spacing: 2px;
+}
+
+.wallspring-title {
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.wallspring-credit {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.85em;
+}
+
+.wallspring-empty {
+  font-weight: bold;
+}
+
+.wallspring-count-row {
+  spacing: 12px;
+}
+
+.wallspring-countdown {
+  font-size: 2em;
+  font-weight: 800;
+  font-feature-settings: "tnum";
+}
+
+.wallspring-dim {
+  font-size: 0.9em;
+  color: rgba(127, 127, 127, 1);
+}
+
+.wallspring-status {
+  spacing: 6px;
+}
+
+.wallspring-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background-color: #33d17a;
+}
+
+.wallspring-dot.error {
+  background-color: #e01b24;
+}
+
+.wallspring-next {
+  padding: 8px 18px;
+  border-radius: 99px;
+}
+
+.wallspring-next-box {
+  spacing: 8px;
+}
+
+.wallspring-recent {
+  spacing: 8px;
+}
+
+.wallspring-section {
+  font-weight: bold;
+  font-size: 0.9em;
+}
+
+.wallspring-thumb-row {
+  spacing: 8px;
+}
+
+.wallspring-thumb {
+  width: 108px;
+  height: 64px;
+  border-radius: 8px;
+  background-size: cover;
+  background-color: rgba(127, 127, 127, 0.2);
+}
+
+.wallspring-thumb:hover,
+.wallspring-thumb:focus {
+  border: 2px solid rgba(255, 255, 255, 0.85);
+}
+
+.wallspring-status-label {
+  max-width: 230px;
+}
+
+.wallspring-entry-box {
+  spacing: 4px;
+}
+
+.wallspring-entry {
+  min-width: 300px;
+}
+
+.wallspring-about {
+  font-size: 0.8em;
+}
+
+.wallspring-link {
+  font-size: 0.9em;
+}

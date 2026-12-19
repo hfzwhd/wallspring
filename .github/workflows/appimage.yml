@@ -17,29 +17,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gjs gir1.2-soup-3.0 zip
+
       - name: Run tests
-        run: python3 -m unittest discover -s tests -t . -v
+        run: gjs -m tests/js/test_sources.js
 
       - name: Check NASA sources against the live sites (informational)
         continue-on-error: true
-        run: python3 tests/live_nasa_check.py
+        run: gjs -m tests/js/live_nasa_check.js
 
-      - name: Install build tools
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libglib2.0-bin
-
-      - name: Build AppImage
+      - name: Build AppImage and add-on zip
         run: packaging/appimage/build.sh
 
       - uses: actions/upload-artifact@v4
         with:
           name: Wallspring-AppImage
-          path: dist/*.AppImage
+          path: |
+            dist/*.AppImage
+            dist/*.zip
           if-no-files-found: error
 
       - name: Attach to release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.AppImage --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.AppImage dist/*.zip --clobber
