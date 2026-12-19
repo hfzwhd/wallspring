@@ -8,8 +8,12 @@ Terminal=false
 Categories=GNOME;GTK;Utility;Graphics;
 Keywords=wallpaper;background;photo;unsplash;bing;nasa;
 StartupNotify=true
-Actions=next;
+Actions=next;preferences;
 
 [Desktop Action next]
 Name=Next Wallpaper
 Exec=wallspring-cli next
+
+[Desktop Action preferences]
+Name=Preferences
+Exec=wallspring --preferences
