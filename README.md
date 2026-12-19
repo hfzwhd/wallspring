@@ -1,11 +1,19 @@
 # Wallspring
 
-Fresh desktop wallpapers for GNOME. Wallspring picks a photo from the source you choose, sets it as your
-wallpaper (light and dark style), and can change it every hour, day or week in the background.
+Fresh desktop wallpapers, right from the GNOME top bar. Wallspring lives next to the system menu,
+with a countdown to the next wallpaper change that ticks every second. Click it and everything
+is in one popup:
 
-![Wallspring showing the current wallpaper, its credit, and earlier wallpapers](docs/screenshot.png)
+- the current wallpaper with its title and photo credit (click it to open the photo's page)
+- a big countdown, the schedule and a **Next** button
+- your six most recent earlier wallpapers: click one to set it again
+- how often to change the wallpaper, and which source to use
+- **Settings** (the gear): fit, the countdown in the top bar, keys and search words for each source,
+  and the download folder
 
-Sources:
+<img src="docs/topbar.png" alt="The Wallspring popup open from the top bar, with the countdown" width="384"> <img src="docs/settings.png" alt="Wallspring settings inside the popup" width="448">
+
+There is no separate app window. The popup is the whole app.
 
 | Source | Key needed? | Notes |
 |---|---|---|
@@ -14,63 +22,35 @@ Sources:
 | Wallhaven | No | Search words; safe-for-work only |
 | Unsplash | **Yes, your own** | Themes (topics), search words or public collections |
 
-## In the top bar
-
-Wallspring stays in the GNOME top bar, like the Unsplash Wallpapers app does in the macOS menu bar.
-The countdown next to its icon ticks down to the next wallpaper change every second, so you can
-always see it is running. Click the icon for:
-
-- the next change time and the current wallpaper with its credit
-- **Next Wallpaper**
-- **Earlier Wallpapers**: click one to set it again
-- how often to change, which source, and whether the countdown shows in the top bar
-- Open Wallspring, Preferences, Open Download Folder and Quit
-
-Double-click the icon to open the Wallspring window. Closing the window keeps Wallspring in the
-top bar, and it starts there again at every login. Turn this off in **Preferences → Show in the top
-bar**. While Wallspring runs it changes the wallpaper right on time. When it doesn't, the background
-timer still changes it within 15 minutes.
-
-<img src="docs/topbar.png" alt="The Wallspring menu open from the top bar, with the countdown" width="540">
-
-The icon uses the standard tray (StatusNotifierItem) support that Ubuntu turns on by default
-("Ubuntu AppIndicators" in the Extensions app). On other GNOME systems, install the
-[AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/)
-extension. Without it, Wallspring works as a normal window. Tested on GNOME 51 (Ubuntu 26.10).
-
-Features: a Next Wallpaper button, a list of earlier wallpapers you can set again with one click, photo
-credit and location, a download folder you choose, automatic clean-up of old downloads, and a
-`wallspring-cli` command for scripts and keyboard shortcuts.
+Works on GNOME 46 to 51. Tested on GNOME 51 (Ubuntu 26.10).
 
 ## Install
 
-### AppImage (recommended)
-
 1. Download `Wallspring-<version>-x86_64.AppImage` from the
    [latest release](https://github.com/hfzwhd/wallspring/releases/latest).
-2. Make it executable. In Files, right-click the AppImage, choose **Properties** and turn on
+2. Make it executable. In Files, right-click it, choose **Properties** and turn on
    **Executable as Program**. Or in a terminal: `chmod +x Wallspring-*.AppImage`.
-3. Double-click it.
+3. Double-click it. It opens no window. It puts Wallspring in place, turns it on and shows a notification.
+4. **Log out and back in once.** GNOME only loads new top-bar add-ons at login. After that,
+   Wallspring is in the top bar at every login.
 
-On first launch Wallspring adds itself to the app grid, the top bar and the start-at-login list,
-and turns on its background timer, all pointing at the AppImage file. If you move the file, open it once from the new place. To remove
-the app-grid entry, start-at-login entry and timer, run `./Wallspring-*.AppImage --cli uninstall`, then delete the file.
+The same steps update Wallspring. Log out and back in after an update to load the new version.
+After installing you can delete the AppImage.
 
-If it does not start, check that FUSE is installed (`sudo apt install fuse3`), or run it with `--appimage-extract-and-run`.
+To remove Wallspring, run `./Wallspring-*.AppImage --uninstall`, or turn it off in the Extensions app.
+Your settings, history and photos are kept.
 
-The AppImage bundles Python, GTK 4 and libadwaita, so nothing else needs installing.
+If you used Wallspring 0.1 or 0.2 (the separate app), the installer removes its app-grid entry,
+start-at-login entry and background timer. Your settings and history carry over.
 
-### From source
+If the AppImage does not start, install FUSE (`sudo apt install fuse3`) or run it with
+`--appimage-extract-and-run`.
 
-```sh
-git clone https://github.com/hfzwhd/wallspring.git
-cd wallspring
-./install.sh
-```
+Other ways to install:
 
-The script installs any missing system packages (`python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-secret-1`),
-copies Wallspring into `~/.local`, adds it to the app grid, and turns on a background timer.
-Uninstall with `./install.sh --uninstall`.
+- From a source checkout: `./install.sh` (or `./install.sh --uninstall`).
+- With GNOME's own tool: `gnome-extensions install wallspring@hfzwhd.github.io.zip` (the zip is on
+  each release), then log out and back in and run `gnome-extensions enable wallspring@hfzwhd.github.io`.
 
 ## Using Unsplash
 
@@ -78,89 +58,56 @@ Unsplash photos need your own free Access Key:
 
 1. Sign in at <https://unsplash.com/oauth/applications> and create a new application.
 2. Copy its **Access Key** (not the Secret Key).
-3. In Wallspring open **Preferences → Sources → Unsplash**, paste the key and press the check button.
+3. In the Wallspring popup open **Settings → Unsplash**, paste the key and press Enter.
 
-The key is stored in GNOME Keyring and never written to the config file. A new (demo) Unsplash app allows
-50 requests an hour, which is far more than Wallspring needs.
+The key is stored in GNOME Keyring (or in a private file when the keyring is unavailable), never in
+the settings file. A new (demo) Unsplash app allows 50 requests an hour, far more than Wallspring needs.
 
 Wallspring follows the [Unsplash API guidelines](https://help.unsplash.com/api-guidelines/unsplash-api-guidelines):
 images are loaded from the URLs the API returns, each wallpaper change is reported to Unsplash's download
-endpoint, and the photographer and Unsplash are credited with links. Wallspring is not affiliated with or
+endpoint, and the photographer and Unsplash are credited. Wallspring is not affiliated with or
 endorsed by Unsplash.
-
-## Command line
-
-With the AppImage, use `./Wallspring-*.AppImage --cli <command>`; from source, `wallspring-cli <command>`.
-
-```sh
-wallspring-cli next                  # new wallpaper now
-wallspring-cli next --source nasa    # one-off from another source
-wallspring-cli current               # show the current photo and its credit
-wallspring-cli status                # is the background timer running? when is the next change?
-wallspring-cli setup                 # (re)install and start the background timer, showing any error
-wallspring-cli sources               # list sources
-wallspring-cli set interval hourly   # manual, hourly, 3hours, daily or weekly
-wallspring-cli set source nasa       # bing, unsplash, nasa or wallhaven
-wallspring-cli apply PATH            # set an earlier wallpaper from the history again
-```
-
-Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard → Custom Shortcuts.
 
 ## How it works
 
+- Wallspring is a GNOME Shell add-on (`~/.local/share/gnome-shell/extensions/wallspring@hfzwhd.github.io`).
 - Settings: `~/.config/wallspring/config.json`. History: `~/.local/share/wallspring/history.json`.
-- The wallpaper is set with `gsettings` (`org.gnome.desktop.background picture-uri` and `picture-uri-dark`).
-- A systemd user timer (`wallspring.timer`) runs `wallspring-cli tick` every 15 minutes and at login;
-  it only changes the wallpaper when your chosen interval has passed. Choosing "Only when I ask" turns it off.
-- The top-bar icon is part of the app (`wallspring/tray.py`, over D-Bus). `wallspring --background`
-  starts it without a window; `~/.config/autostart/io.github.hfzwhd.Wallspring.desktop` runs that at login.
-  Only one wallpaper change runs at a time, whether the app, the menu or the timer asks.
-- GNOME shows one wallpaper on all monitors. Use **Fit → Span monitors** to stretch one photo across them.
+  Small previews: `~/.local/share/wallspring/thumbs/`. Photos: `~/Pictures/Wallspring` (you can change it).
+- The wallpaper is set for both light and dark style (`org.gnome.desktop.background`).
+- "Every day" changes it once per calendar day, just after midnight; "every week" seven days on.
+  Hourly intervals count from the last change. Changes happen while you are logged in. A change that
+  was due while you were logged out happens right after you log in.
+- GNOME shows one wallpaper on all monitors. Use **Settings → Fit → Span monitors** to stretch one
+  photo across them.
 
 ## Project layout
 
 ```
 .
-├── wallspring/                  the app (Python package)
-│   ├── app.py                   GTK 4 / libadwaita window and preferences
-│   ├── cli.py                   wallspring-cli: next, tick, apply, set, current, sources, uninstall
-│   ├── core.py                  fetch → download → set wallpaper → record history
-│   ├── config.py                settings (JSON) and keys (GNOME Keyring)
-│   ├── history.py               earlier wallpapers list
-│   ├── thumbs.py                small previews of recent wallpapers
-│   ├── tray.py                  top-bar icon, countdown label and menu (StatusNotifierItem + dbusmenu)
-│   ├── topbar.py                what the top-bar menu shows and does; changes the wallpaper on time
-│   ├── wallpaper.py             sets the wallpaper with gsettings
-│   ├── timer.py                 turns the systemd user timer on/off
-│   ├── integrate.py             app-grid entry, icon, timer units, start at login
-│   ├── hostenv.py               clean environment for host commands
-│   ├── net.py                   HTTP helpers (standard library only)
-│   └── sources/
-│       ├── base.py              Photo and Source base classes
-│       ├── bing.py              Bing photo of the day
-│       ├── nasa.py              NASA APOD (API, science.nasa.gov, archive)
-│       ├── unsplash.py          Unsplash, with your own Access Key
-│       └── wallhaven.py         Wallhaven, safe-for-work only
-├── data/
-│   ├── icons/                   app icon (SVG)
-│   ├── systemd/                 wallspring.service + wallspring.timer
-│   └── io.github.hfzwhd.Wallspring.desktop
+├── extension/wallspring@hfzwhd.github.io/   the whole app
+│   ├── extension.js             top-bar icon, countdown and popup
+│   ├── lib/engine.js            settings, history, downloads, previews, schedule, setting the wallpaper
+│   ├── lib/sources.js           Bing, NASA APOD, Wallhaven and Unsplash
+│   ├── lib/net.js               HTTP with libsoup 3
+│   ├── stylesheet.css
+│   └── icons/
 ├── packaging/appimage/
-│   ├── build.sh                 builds the AppImage from Ubuntu 24.04 packages
-│   └── AppRun                   AppImage entry point
-├── tests/                       unit tests (no network or GTK needed)
+│   ├── AppRun                   the installer the AppImage runs
+│   └── build.sh                 builds the AppImage and the add-on zip
+├── tests/js/                    tests (gjs -m tests/js/test_sources.js)
+├── data/icons/                  app icon
 ├── docs/                        screenshots
-├── .github/workflows/appimage.yml   tests, builds, and attaches the AppImage to releases
-├── install.sh                   install from source into ~/.local
-└── pyproject.toml
+├── .github/workflows/appimage.yml   tests, builds, and attaches the AppImage and zip to releases
+└── install.sh                   install from a source checkout
 ```
 
 ## Development
 
 ```sh
-packaging/appimage/build.sh                  # build the AppImage (Ubuntu 24.04, x86_64)
-python3 -m unittest discover -s tests -t .   # tests need no network or GTK
-python3 -m wallspring.app                   # run from the source tree
+gjs -m tests/js/test_sources.js        # unit tests
+gjs -m tests/js/live_nasa_check.js     # try NASA's live sites
+packaging/appimage/build.sh            # dist/Wallspring-<version>-x86_64.AppImage and the zip
+./install.sh                           # install this checkout, then log out and back in
 ```
 
 ## License

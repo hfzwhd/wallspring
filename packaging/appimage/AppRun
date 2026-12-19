@@ -1,40 +1,86 @@
 #!/bin/bash
-# Wallspring AppImage entry point.
-#   Wallspring.AppImage              open the app
-#   Wallspring.AppImage --cli ARGS   run wallspring-cli (next, tick, current, sources, ...)
+# Wallspring installer. Double-click to put Wallspring in the GNOME top bar.
+#   Wallspring.AppImage               install or update, and turn it on
+#   Wallspring.AppImage --uninstall   remove it (settings, history and photos are kept)
+#
+# Wallspring is a GNOME Shell add-on: the top-bar popup is the whole app. This file
+# only copies it into place and turns it on; it opens no window.
+set -u
 HERE="$(dirname "$(readlink -f "$0")")"
-LIBS="$HERE/usr/lib/x86_64-linux-gnu"
+UUID="wallspring@hfzwhd.github.io"
+APP_ID="io.github.hfzwhd.Wallspring"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+DEST="$DATA/gnome-shell/extensions/$UUID"
+VERSION="$(sed -n 's/.*"version-name": *"\([^"]*\)".*/\1/p' "$HERE/$UUID/metadata.json")"
 
-# Remember the caller's environment, so commands we start on the host (gsettings,
-# systemctl, the browser) do not see the bundled libraries.
-BUNDLE_VARS="LD_LIBRARY_PATH PYTHONHOME PYTHONPATH PYTHONNOUSERSITE GI_TYPELIB_PATH \
-GDK_PIXBUF_MODULE_FILE GIO_MODULE_DIR GSETTINGS_SCHEMA_DIR XDG_DATA_DIRS GDK_DEBUG GSK_RENDERER"
-for v in $BUNDLE_VARS; do
-  if [ -n "${!v+x}" ]; then export "WALLSPRING_ORIG_$v=${!v}"; fi
-done
-export WALLSPRING_BUNDLE_VARS="$BUNDLE_VARS"
+notify() {
+  # A desktop notification, or the terminal when there is none.
+  gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+    --method org.freedesktop.Notifications.Notify "Wallspring" 0 "$APP_ID" "$1" "$2" "[]" "{}" 8000 \
+    >/dev/null 2>&1 || true
+  echo "$1. $2"
+}
 
-export LD_LIBRARY_PATH="$LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export PYTHONHOME="$HERE/usr"
-export PYTHONPATH="$HERE/usr/share/wallspring:$HERE/usr/lib/python3/dist-packages"
-export PYTHONNOUSERSITE=1
-export GI_TYPELIB_PATH="$LIBS/girepository-1.0"
-export GIO_MODULE_DIR="$LIBS/gio/modules"
-export XDG_DATA_DIRS="$HERE/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-export GSETTINGS_SCHEMA_DIR="$HERE/usr/share/glib-2.0/schemas"
-# Use the desktop portals for links and file pickers (they run on the host), and the
-# cairo renderer so the host's GPU drivers are never loaded into the bundled GTK.
-export GDK_DEBUG="portals,gl-disable${GDK_DEBUG:+,$GDK_DEBUG}"
-export GSK_RENDERER="${GSK_RENDERER:-cairo}"
+ext_state() {
+  # 1 = running, 2 = turned off, empty = GNOME Shell has not loaded it yet
+  gdbus call --session --dest org.gnome.Shell.Extensions --object-path /org/gnome/Shell/Extensions \
+    --method org.gnome.Shell.Extensions.GetExtensionInfo "$UUID" 2>/dev/null \
+    | sed -n "s/.*'state': <\([0-9.]*\)>.*/\1/p" | cut -d. -f1
+}
 
-cache_dir="${XDG_RUNTIME_DIR:-/tmp}/wallspring-appimage-$UID"
-mkdir -p "$cache_dir"
-export GDK_PIXBUF_MODULE_FILE="$cache_dir/loaders.cache"
-sed "s|@APPDIR@|$HERE|g" "$LIBS/gdk-pixbuf-2.0/2.10.0/loaders.cache.in" > "$GDK_PIXBUF_MODULE_FILE"
+list_add() {   # list_add KEY : add UUID to an org.gnome.shell string list
+  local cur; cur="$(gsettings get org.gnome.shell "$1" 2>/dev/null)" || return
+  case "$cur" in
+    *"'$UUID'"*) ;;
+    "@as []"|"[]") gsettings set org.gnome.shell "$1" "['$UUID']" ;;
+    *) gsettings set org.gnome.shell "$1" "${cur%]}, '$UUID']" ;;
+  esac
+}
 
-PY="$HERE/usr/bin/python3.12"
-if [ "${1:-}" = "--cli" ]; then
-  shift
-  exec "$PY" -s -m wallspring.cli "$@"
+list_remove() {
+  local cur new; cur="$(gsettings get org.gnome.shell "$1" 2>/dev/null)" || return
+  case "$cur" in *"'$UUID'"*) ;; *) return ;; esac
+  new="$(echo "$cur" | sed -e "s/, '$UUID'//; s/'$UUID', //; s/'$UUID'//")"
+  gsettings set org.gnome.shell "$1" "$new"
+}
+
+remove_old_app() {
+  # Wallspring 0.1 and 0.2 were a separate app with a background timer; the popup replaces them.
+  systemctl --user disable --now wallspring.timer >/dev/null 2>&1 || true
+  rm -f "$CONF/systemd/user/wallspring.service" "$CONF/systemd/user/wallspring.timer" \
+        "$CONF/autostart/$APP_ID.desktop" "$DATA/applications/$APP_ID.desktop"
+  rm -rf "$DATA/wallspring/bin" "$DATA/wallspring/icons"
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  pkill -f -- "-m wallspring.app" >/dev/null 2>&1 || true
+}
+
+if [ "${1:-}" = "--uninstall" ]; then
+  gnome-extensions disable "$UUID" >/dev/null 2>&1 || true
+  list_remove enabled-extensions
+  rm -rf "$DEST"
+  remove_old_app
+  notify "Wallspring removed" "Your settings, history and photos were kept."
+  exit 0
 fi
-exec "$PY" -s -m wallspring.app "$@"
+
+was_running="$(ext_state)"
+mkdir -p "$(dirname "$DEST")"
+rm -rf "$DEST.new"
+cp -r "$HERE/$UUID" "$DEST.new" && rm -rf "$DEST" && mv "$DEST.new" "$DEST" || {
+  notify "Wallspring could not be installed" "Could not write to $DEST"
+  exit 1
+}
+remove_old_app
+list_remove disabled-extensions
+list_add enabled-extensions
+gsettings set org.gnome.shell disable-user-extensions false 2>/dev/null || true
+gnome-extensions enable "$UUID" >/dev/null 2>&1 || true
+
+if [ "$was_running" = "1" ]; then
+  notify "Wallspring $VERSION installed" "Log out and back in to switch to the new version."
+elif [ "$(ext_state)" = "1" ]; then
+  notify "Wallspring is in your top bar" "Click its icon for your wallpaper, the countdown and settings."
+else
+  notify "Wallspring $VERSION installed" "Log out and back in once to see it in the top bar."
+fi

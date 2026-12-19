@@ -1,0 +1,15 @@
+{
+  "uuid": "wallspring@hfzwhd.github.io",
+  "name": "Wallspring",
+  "description": "Fresh wallpapers from Bing, NASA, Wallhaven and Unsplash, right from the top bar: a live countdown to the next change, the current photo, earlier wallpapers and all settings in one popup.",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "url": "https://github.com/hfzwhd/wallspring",
+  "version-name": "0.3.0"
+}
