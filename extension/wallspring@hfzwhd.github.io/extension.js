@@ -200,9 +200,9 @@ class WallspringIndicator extends PanelMenu.Button {
         recentBox.add_child(new St.Label({text: 'Earlier wallpapers', style_class: 'wallspring-section'}));
         this._thumbs = [];
         for (let r = 0; r < 2; r++) {
-            const line = new St.BoxLayout({style_class: 'wallspring-thumb-row'});
+            const line = new St.BoxLayout({style_class: 'wallspring-thumb-row', x_expand: true});
             for (let c = 0; c < 3; c++) {
-                const b = new St.Button({style_class: 'wallspring-thumb', can_focus: true});
+                const b = new St.Button({style_class: 'wallspring-thumb', can_focus: true, x_expand: true});
                 b.connect('clicked', () => {
                     if (b._entry)
                         this._change(() => this._engine.applyEntry(b._entry), false);
