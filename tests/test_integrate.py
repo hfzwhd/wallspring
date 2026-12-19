@@ -43,6 +43,29 @@ class IntegrateTest(unittest.TestCase):
             self.assertFalse(p["service"].exists())
             self.assertFalse(p["desktop"].exists())
 
+    def test_installs_top_bar_extension_and_turns_it_on_once(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"XDG_DATA_HOME": f"{tmp}/d", "XDG_CONFIG_HOME": f"{tmp}/c"}), \
+                mock.patch.object(integrate, "_run"), \
+                mock.patch.object(integrate, "enable_extension") as enable, \
+                mock.patch.object(integrate, "_gsettings_list", return_value=None):
+            app = "/home/x/Wallspring.AppImage"
+            integrate.install(app)
+            ext = integrate.extension_dir()
+            self.assertTrue((ext / "metadata.json").exists())
+            self.assertTrue((ext / "extension.js").exists())
+            self.assertTrue((ext / "icons" / "wallspring-symbolic.svg").exists())
+            cli = integrate.paths()["cli"]
+            self.assertIn("exec '/home/x/Wallspring.AppImage' --cli \"$@\"", cli.read_text())
+            self.assertTrue(os.access(cli, os.X_OK))
+            self.assertIn("Exec=\"/home/x/Wallspring.AppImage\" --preferences",
+                          integrate.paths()["desktop"].read_text())
+            integrate.install(app)
+            enable.assert_called_once()  # a user who turns it off keeps it off
+            integrate.uninstall(app)
+            self.assertFalse(ext.exists())
+            self.assertFalse(cli.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

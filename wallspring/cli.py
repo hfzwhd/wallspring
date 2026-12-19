@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import sys
 import time
 
@@ -22,6 +23,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("setup", help="install and start the background timer, and report problems")
     sub.add_parser("status", help="show whether automatic changes are working")
     sub.add_parser("uninstall", help="remove the app-grid entry and background timer (AppImage)")
+    a = sub.add_parser("apply", help="set an earlier wallpaper from the history again")
+    a.add_argument("path", help="the photo file, as listed in the history")
+    s = sub.add_parser("set", help="change a setting: source, interval or panel_countdown")
+    s.add_argument("key", choices=sorted(SETTABLE))
+    s.add_argument("value")
+    sub.add_parser("thumbs", help="make missing previews for the top-bar menu")
     args = p.parse_args(argv)
 
     if args.cmd == "uninstall":
@@ -30,6 +37,11 @@ def main(argv: list[str] | None = None) -> int:
         print("Removed the Wallspring app-grid entry and timer. Settings and photos were kept.")
         return 0
     cfg = config.load()
+    if args.cmd == "set":
+        return _set(cfg, args.key, args.value)
+    if args.cmd == "thumbs":
+        core.update_thumbs()
+        return 0
     if args.cmd in ("setup", "status"):
         from . import hostenv, integrate, timer
         if args.cmd == "setup":
@@ -37,6 +49,9 @@ def main(argv: list[str] | None = None) -> int:
             if appimage:
                 integrate.install(appimage)
                 print(f"Timer units point at {appimage}")
+            else:
+                integrate.install_extension(None)
+            print(f"Top-bar extension: {integrate.extension_dir()}")
             ok, err = timer.ensure(cfg.get("interval", "daily"))
             if not ok:
                 print(f"Could not start wallspring.timer: {err}", file=sys.stderr)
@@ -69,6 +84,23 @@ def main(argv: list[str] | None = None) -> int:
         print(ph.get("page_url", ""))
         print(e["path"])
         return 0
+    # Only one change at a time: the background timer and the top-bar menu can both ask.
+    lock = _lock()
+    if lock is None:
+        print("Another wallpaper change is already running.")
+        return 0
+    if args.cmd == "apply":
+        entry = next((e for e in history.load() if e.get("path") == args.path), None)
+        if entry is None:
+            print(f"wallspring: {args.path} is not in the history", file=sys.stderr)
+            return 1
+        try:
+            core.apply_entry(entry, cfg)
+        except core.RefreshError as err:
+            print(f"wallspring: {err}", file=sys.stderr)
+            return 1
+        print(f"Set: {entry['photo'].get('title') or entry['photo'].get('id')}")
+        return 0
     if args.cmd == "tick" and not core.is_due(cfg):
         due = core.next_change(cfg)
         if due is None:
@@ -86,6 +118,40 @@ def main(argv: list[str] | None = None) -> int:
     ph = e["photo"]
     print(f"Set: {ph.get('title') or ph['id']}" + (f" by {ph['author']}" if ph.get("author") else ""))
     return 0
+
+
+SETTABLE = {
+    "source": sorted(SOURCES),
+    "interval": list(config.INTERVALS),
+    "panel_countdown": ["true", "false"],
+}
+
+
+def _set(cfg: dict, key: str, value: str) -> int:
+    if value not in SETTABLE[key]:
+        print(f"wallspring: {key} must be one of: {', '.join(SETTABLE[key])}", file=sys.stderr)
+        return 2
+    cfg[key] = value == "true" if key == "panel_countdown" else value
+    config.save(cfg)
+    if key == "interval":
+        from . import timer
+        ok, err = timer.ensure(value)
+        if not ok:
+            print(f"Could not update wallspring.timer: {err}", file=sys.stderr)
+            return 1
+    return 0
+
+
+def _lock():
+    path = config.data_dir() / "change.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f  # held until the process exits
 
 
 if __name__ == "__main__":

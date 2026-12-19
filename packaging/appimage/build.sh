@@ -54,13 +54,14 @@ find "$APPDIR" -name '__pycache__' -prune -exec rm -rf {} +
 
 echo "==> Adding Wallspring"
 mkdir -p "$APPDIR/usr/share/wallspring"
-cp -r "$ROOT/wallspring" "$APPDIR/usr/share/wallspring/"
+cp -r "$ROOT/wallspring" "$ROOT/extension" "$APPDIR/usr/share/wallspring/"
 find "$APPDIR/usr/share/wallspring" -name '__pycache__' -prune -exec rm -rf {} +
 install -Dm644 "$ROOT/data/icons/io.github.hfzwhd.Wallspring.svg" \
   "$APPDIR/usr/share/icons/hicolor/scalable/apps/io.github.hfzwhd.Wallspring.svg"
 cp "$ROOT/data/icons/io.github.hfzwhd.Wallspring.svg" "$APPDIR/io.github.hfzwhd.Wallspring.svg"
 cp "$ROOT/data/icons/io.github.hfzwhd.Wallspring.svg" "$APPDIR/.DirIcon"
 sed -e 's/^Exec=wallspring-cli next/Exec=AppRun --cli next/' -e 's/^Exec=wallspring$/Exec=AppRun/' \
+  -e 's/^Exec=wallspring --preferences/Exec=AppRun --preferences/' \
   "$ROOT/data/io.github.hfzwhd.Wallspring.desktop" > "$APPDIR/io.github.hfzwhd.Wallspring.desktop"
 install -Dm644 "$APPDIR/io.github.hfzwhd.Wallspring.desktop" \
   "$APPDIR/usr/share/applications/io.github.hfzwhd.Wallspring.desktop"

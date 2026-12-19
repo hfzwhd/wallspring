@@ -11,6 +11,7 @@ UNITS="$HOME/.config/systemd/user"
 
 if [[ "${1:-}" == "--uninstall" ]]; then
   systemctl --user disable --now wallspring.timer 2>/dev/null || true
+  "$BIN/wallspring-cli" uninstall >/dev/null 2>&1 || true
   rm -rf "$LIB" "$BIN/wallspring" "$BIN/wallspring-cli" \
     "$APPS/io.github.hfzwhd.Wallspring.desktop" "$ICONS/io.github.hfzwhd.Wallspring.svg" \
     "$UNITS/wallspring.service" "$UNITS/wallspring.timer"
@@ -29,8 +30,8 @@ if (( ${#missing[@]} )); then
 fi
 
 mkdir -p "$LIB" "$BIN" "$APPS" "$ICONS" "$UNITS"
-rm -rf "$LIB/wallspring"
-cp -r "$SRC/wallspring" "$LIB/"
+rm -rf "$LIB/wallspring" "$LIB/extension"
+cp -r "$SRC/wallspring" "$SRC/extension" "$LIB/"
 find "$LIB" -name __pycache__ -prune -exec rm -rf {} +
 
 for name in wallspring:app wallspring-cli:cli; do
@@ -52,6 +53,8 @@ update-desktop-database "$APPS" 2>/dev/null || true
 gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 systemctl --user daemon-reload
 systemctl --user enable --now wallspring.timer
+"$BIN/wallspring-cli" setup >/dev/null || true   # adds the top-bar extension
 
 echo "Wallspring installed. Open it from the app grid, or run: wallspring"
+echo "Log out and back in once to see Wallspring and its countdown in the top bar."
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "Note: add $BIN to your PATH to use wallspring-cli in a terminal.";; esac

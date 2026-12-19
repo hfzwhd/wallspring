@@ -14,6 +14,25 @@ Sources:
 | Wallhaven | No | Search words; safe-for-work only |
 | Unsplash | **Yes, your own** | Themes (topics), search words or public collections |
 
+## In the top bar
+
+Wallspring lives in the GNOME top bar, next to the system menu. The countdown beside its icon
+ticks down to the next wallpaper change, so you can always see the timer is running. Click it for:
+
+- the current wallpaper with its title and photo credit
+- a big countdown, the schedule ("Every hour · at 14:00") and a **Next** button
+- your six most recent earlier wallpapers: click one to set it again
+- quick settings: how often to change, which source, and whether the countdown shows in the top bar
+- buttons for the download folder, Preferences, and the full Wallspring window
+
+<img src="docs/topbar.png" alt="The Wallspring menu open from the top bar, with the countdown" width="400">
+
+The top-bar menu is a small GNOME Shell extension that Wallspring installs and turns on by itself
+the first time you open the app. **GNOME only loads new extensions at login, so log out and back in
+once** after the first launch. Until then the app shows a reminder. You can turn the menu off or on
+in the Extensions app. While you are logged in, the top-bar menu changes the wallpaper right on time;
+the background timer covers the rest.
+
 Features: a Next Wallpaper button, a list of earlier wallpapers you can set again with one click, photo
 credit and location, a download folder you choose, automatic clean-up of old downloads, and a
 `wallspring-cli` command for scripts and keyboard shortcuts.
@@ -28,9 +47,9 @@ credit and location, a download folder you choose, automatic clean-up of old dow
    **Executable as Program**. Or in a terminal: `chmod +x Wallspring-*.AppImage`.
 3. Double-click it.
 
-On first launch Wallspring adds itself to the app grid and turns on its background timer, both
-pointing at the AppImage file. If you move the file, open it once from the new place. To remove
-the app-grid entry and timer, run `./Wallspring-*.AppImage --cli uninstall`, then delete the file.
+On first launch Wallspring adds itself to the app grid and the top bar, and turns on its background
+timer, all pointing at the AppImage file. Log out and back in once to see it in the top bar. If you move the file, open it once from the new place. To remove
+the app-grid entry, top-bar menu and timer, run `./Wallspring-*.AppImage --cli uninstall`, then delete the file.
 
 If it does not start, check that FUSE is installed (`sudo apt install fuse3`), or run it with `--appimage-extract-and-run`.
 
@@ -75,6 +94,9 @@ wallspring-cli current               # show the current photo and its credit
 wallspring-cli status                # is the background timer running? when is the next change?
 wallspring-cli setup                 # (re)install and start the background timer, showing any error
 wallspring-cli sources               # list sources
+wallspring-cli set interval hourly   # manual, hourly, 3hours, daily or weekly
+wallspring-cli set source nasa       # bing, unsplash, nasa or wallhaven
+wallspring-cli apply PATH            # set an earlier wallpaper from the history again
 ```
 
 Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard → Custom Shortcuts.
@@ -85,6 +107,9 @@ Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard 
 - The wallpaper is set with `gsettings` (`org.gnome.desktop.background picture-uri` and `picture-uri-dark`).
 - A systemd user timer (`wallspring.timer`) runs `wallspring-cli tick` every 15 minutes and at login;
   it only changes the wallpaper when your chosen interval has passed. Choosing "Only when I ask" turns it off.
+- The top-bar extension (`~/.local/share/gnome-shell/extensions/wallspring@hfzwhd.github.io`) reads
+  those two files, shows small previews from `~/.local/share/wallspring/thumbs/`, and runs
+  `~/.local/share/wallspring/bin/wallspring-cli` for every change. Only one change runs at a time.
 - GNOME shows one wallpaper on all monitors. Use **Fit → Span monitors** to stretch one photo across them.
 
 ## Project layout
@@ -93,13 +118,14 @@ Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard 
 .
 ├── wallspring/                  the app (Python package)
 │   ├── app.py                   GTK 4 / libadwaita window and preferences
-│   ├── cli.py                   wallspring-cli: next, tick, current, sources, uninstall
+│   ├── cli.py                   wallspring-cli: next, tick, apply, set, current, sources, uninstall
 │   ├── core.py                  fetch → download → set wallpaper → record history
 │   ├── config.py                settings (JSON) and keys (GNOME Keyring)
 │   ├── history.py               earlier wallpapers list
+│   ├── thumbs.py                small previews for the top-bar menu
 │   ├── wallpaper.py             sets the wallpaper with gsettings
 │   ├── timer.py                 turns the systemd user timer on/off
-│   ├── integrate.py             AppImage: app-grid entry, icon, timer units
+│   ├── integrate.py             app-grid entry, icon, timer units, top-bar extension
 │   ├── hostenv.py               clean environment for host commands
 │   ├── net.py                   HTTP helpers (standard library only)
 │   └── sources/
@@ -108,6 +134,10 @@ Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard 
 │       ├── nasa.py              NASA APOD (API, science.nasa.gov, archive)
 │       ├── unsplash.py          Unsplash, with your own Access Key
 │       └── wallhaven.py         Wallhaven, safe-for-work only
+├── extension/wallspring@hfzwhd.github.io/
+│   ├── extension.js             GNOME Shell top-bar menu with the live countdown
+│   ├── stylesheet.css
+│   └── icons/                   top-bar icon (symbolic SVG)
 ├── data/
 │   ├── icons/                   app icon (SVG)
 │   ├── systemd/                 wallspring.service + wallspring.timer
@@ -116,7 +146,7 @@ Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard 
 │   ├── build.sh                 builds the AppImage from Ubuntu 24.04 packages
 │   └── AppRun                   AppImage entry point
 ├── tests/                       unit tests (no network or GTK needed)
-├── docs/screenshot.png
+├── docs/                        screenshots
 ├── .github/workflows/appimage.yml   tests, builds, and attaches the AppImage to releases
 ├── install.sh                   install from source into ~/.local
 └── pyproject.toml

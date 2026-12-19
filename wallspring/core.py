@@ -8,7 +8,7 @@ import re
 import time
 from pathlib import Path
 
-from . import config, history, net, wallpaper
+from . import config, history, net, thumbs, wallpaper
 from .sources import Photo, SourceError, make
 
 FALLBACK_SIZE = (3840, 2160)
@@ -95,6 +95,7 @@ def refresh(cfg: dict | None = None, secrets: dict | None = None) -> dict:
     entry = history.add(photo, str(dest))
     _mark_changed()
     _prune(folder, int(cfg.get("keep_files") or 0), {e.get("path", "") for e in history.load()[:10]})
+    update_thumbs()
     return entry
 
 
@@ -115,6 +116,18 @@ def apply_entry(entry: dict, cfg: dict | None = None) -> None:
         raise RefreshError(str(e)) from e
     history.touch(entry)
     _mark_changed()
+    update_thumbs()
+
+
+THUMB_COUNT = 12  # the top-bar menu shows the current wallpaper and a few earlier ones
+
+
+def update_thumbs() -> None:
+    """Make previews for the newest wallpapers and drop old ones."""
+    recent = [e.get("path", "") for e in history.load()[:THUMB_COUNT] if e.get("path")]
+    for path in recent:
+        thumbs.ensure(path)
+    thumbs.prune(set(recent))
 
 
 def _mark_changed() -> None:

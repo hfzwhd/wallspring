@@ -82,6 +82,51 @@ def schedule_text(cfg: dict) -> str:
     return f"Changes {label}. Next change {nxt}"
 
 
+def extension_state() -> str:
+    """State of the top-bar extension: active, off, error, old, login (needs a new login) or missing."""
+    if not (integrate.extension_dir() / "metadata.json").exists():
+        return "missing"
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        res = bus.call_sync("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions",
+                            "org.gnome.Shell.Extensions", "GetExtensionInfo",
+                            GLib.Variant("(s)", (integrate.EXTENSION_UUID,)), GLib.VariantType("(a{sv})"),
+                            Gio.DBusCallFlags.NONE, 2000, None)
+        info = res.unpack()[0]
+    except GLib.Error:
+        return "missing"  # not GNOME Shell
+    if not info:
+        return "login"
+    state = int(info.get("state", 0))
+    if state == 1:
+        return "active"
+    if state == 3:
+        return "error"
+    if state == 4:
+        return "old"
+    return "off"
+
+
+def enable_extension_now() -> None:
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call_sync("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions",
+                      "org.gnome.Shell.Extensions", "EnableExtension",
+                      GLib.Variant("(s)", (integrate.EXTENSION_UUID,)), None,
+                      Gio.DBusCallFlags.NONE, 2000, None)
+    except GLib.Error:
+        pass
+    integrate.enable_extension()
+
+
+EXTENSION_BANNERS = {
+    "login": ("Log out and back in to see Wallspring and its countdown in the top bar", None),
+    "off": ("The Wallspring top-bar menu is turned off", "Turn On"),
+    "error": ("The Wallspring top-bar menu could not start. Log out and back in to retry", None),
+    "old": ("The Wallspring top-bar menu does not support this GNOME version yet", None),
+}
+
+
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app: "WallspringApp"):
         super().__init__(application=app, title=APP_NAME, default_width=860, default_height=680)
@@ -104,6 +149,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.source_dd.set_tooltip_text("Photo source")
         self.source_dd.connect("notify::selected", self._on_source_changed)
         header.pack_start(self.source_dd)
+
+        self.banner = Adw.Banner()
+        self.banner.connect("button-clicked", self._on_banner)
+        view.add_top_bar(self.banner)
 
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
                        margin_top=18, margin_bottom=18, margin_start=18, margin_end=18)
@@ -214,6 +263,17 @@ class MainWindow(Adw.ApplicationWindow):
             child = Gtk.FlowBoxChild(child=pic)
             child.entry = entry
             self.flow.append(child)
+
+    def update_banner(self):
+        state = extension_state()
+        title, button = EXTENSION_BANNERS.get(state, ("", None))
+        self.banner.set_title(title)
+        self.banner.set_button_label(button)
+        self.banner.set_revealed(bool(title))
+
+    def _on_banner(self, *_):
+        enable_extension_now()
+        GLib.timeout_add(800, lambda: (self.update_banner(), False)[1])
 
     # ---- actions -----------------------------------------------------
     def next_wallpaper(self):
@@ -431,7 +491,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
 class WallspringApp(Adw.Application):
     def __init__(self):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.add_main_option("preferences", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
+                             "Open the preferences", None)
         self.cfg = config.load()
         self.secrets = config.load_secrets()
         for name, cb in (("preferences", self.on_preferences), ("about", self.on_about),
@@ -444,6 +506,12 @@ class WallspringApp(Adw.Application):
         self.set_accels_for_action("app.preferences", ["<Ctrl>comma"])
         self.set_accels_for_action("app.next", ["<Ctrl>n"])
 
+    def do_command_line(self, cmdline):
+        self.activate()
+        if cmdline.get_options_dict().contains("preferences"):
+            self.on_preferences()
+        return 0
+
     def do_activate(self):
         win = self.props.active_window or MainWindow(self)
         win.present()
@@ -451,12 +519,15 @@ class WallspringApp(Adw.Application):
         appimage = hostenv.appimage_path()
         if appimage:
             integrate.install(appimage)
+        else:
+            integrate.install_extension(None)
         # Every launch: make sure the background timer matches the setting.
         ok, err = timer.ensure(self.cfg.get("interval", "daily"))
         if isinstance(win, MainWindow):
             if not ok:
                 win.toast(f"Could not start the background timer: {err or 'unknown error'}")
             win.refresh_view()
+            win.update_banner()
 
     def _detect_screen_size(self):
         display = Gdk.Display.get_default()

@@ -34,6 +34,7 @@ DEFAULTS = {
     "wallhaven_query": "nature",
     "wallhaven_categories": "100",
     "last_change": 0,
+    "panel_countdown": True,     # show the time left in the top bar (GNOME Shell extension)
 }
 
 SECRET_KEYS = ("unsplash_key", "nasa_key")
