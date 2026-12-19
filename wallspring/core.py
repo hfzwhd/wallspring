@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import fcntl
 import os
 import re
 import time
@@ -50,6 +51,20 @@ def is_due(cfg: dict, now: float | None = None) -> bool:
         return False
     now = time.time() if now is None else now
     return now >= due
+
+
+def try_lock():
+    """Take the wallpaper-change lock, so the app, the tray and the timer never change it at
+    the same time. Returns an open file that holds the lock until closed, or None if busy."""
+    path = config.data_dir() / "change.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
 
 
 def _filename(photo: Photo) -> str:
@@ -119,7 +134,7 @@ def apply_entry(entry: dict, cfg: dict | None = None) -> None:
     update_thumbs()
 
 
-THUMB_COUNT = 12  # the top-bar menu shows the current wallpaper and a few earlier ones
+THUMB_COUNT = 12  # the app and the top-bar menu show the current wallpaper and earlier ones
 
 
 def update_thumbs() -> None:

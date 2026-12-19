@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import sys
 import time
 
@@ -22,13 +21,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("sources", help="list sources")
     sub.add_parser("setup", help="install and start the background timer, and report problems")
     sub.add_parser("status", help="show whether automatic changes are working")
-    sub.add_parser("uninstall", help="remove the app-grid entry and background timer (AppImage)")
+    sub.add_parser("uninstall", help="remove the app-grid entry, start-at-login entry and background timer")
     a = sub.add_parser("apply", help="set an earlier wallpaper from the history again")
     a.add_argument("path", help="the photo file, as listed in the history")
     s = sub.add_parser("set", help="change a setting: source, interval or panel_countdown")
     s.add_argument("key", choices=sorted(SETTABLE))
     s.add_argument("value")
-    sub.add_parser("thumbs", help="make missing previews for the top-bar menu")
+    sub.add_parser("thumbs", help="make missing previews of recent wallpapers")
     args = p.parse_args(argv)
 
     if args.cmd == "uninstall":
@@ -49,9 +48,7 @@ def main(argv: list[str] | None = None) -> int:
             if appimage:
                 integrate.install(appimage)
                 print(f"Timer units point at {appimage}")
-            else:
-                integrate.install_extension(None)
-            print(f"Top-bar extension: {integrate.extension_dir()}")
+            integrate.set_autostart(bool(cfg.get("tray", True)), appimage)
             ok, err = timer.ensure(cfg.get("interval", "daily"))
             if not ok:
                 print(f"Could not start wallspring.timer: {err}", file=sys.stderr)
@@ -85,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         print(e["path"])
         return 0
     # Only one change at a time: the background timer and the top-bar menu can both ask.
-    lock = _lock()
+    lock = core.try_lock()
     if lock is None:
         print("Another wallpaper change is already running.")
         return 0
@@ -141,17 +138,6 @@ def _set(cfg: dict, key: str, value: str) -> int:
             return 1
     return 0
 
-
-def _lock():
-    path = config.data_dir() / "change.lock"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    f = open(path, "w")
-    try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        f.close()
-        return None
-    return f  # held until the process exits
 
 
 if __name__ == "__main__":

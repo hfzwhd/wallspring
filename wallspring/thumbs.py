@@ -1,8 +1,8 @@
-"""Small preview images for the top-bar menu.
+"""Small preview images of recent wallpapers, for the top-bar menu and the window.
 
-The GNOME Shell extension shows the current and recent wallpapers. Loading full-size
-4K photos into GNOME Shell would waste a lot of memory, so Wallspring keeps a small
-JPEG next to its history: <data dir>/thumbs/<photo file name without extension>.jpg
+Decoding full-size 4K photos for little previews is slow and wastes memory, so
+Wallspring keeps a small JPEG next to its history:
+<data dir>/thumbs/<photo file name without extension>.jpg
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def ensure(image: str) -> Path | None:
         tmp = out.with_suffix(".tmp")
         try:
             pb.savev(str(tmp), "jpeg", ["quality"], ["85"])
-        except Exception:  # no JPEG writer: PNG data works too, GNOME Shell reads either
+        except Exception:  # no JPEG writer: PNG data in the file loads just as well
             pb.savev(str(tmp), "png", [], [])
         tmp.replace(out)
         return out

@@ -54,7 +54,7 @@ find "$APPDIR" -name '__pycache__' -prune -exec rm -rf {} +
 
 echo "==> Adding Wallspring"
 mkdir -p "$APPDIR/usr/share/wallspring"
-cp -r "$ROOT/wallspring" "$ROOT/extension" "$APPDIR/usr/share/wallspring/"
+cp -r "$ROOT/wallspring" "$APPDIR/usr/share/wallspring/"
 find "$APPDIR/usr/share/wallspring" -name '__pycache__' -prune -exec rm -rf {} +
 install -Dm644 "$ROOT/data/icons/io.github.hfzwhd.Wallspring.svg" \
   "$APPDIR/usr/share/icons/hicolor/scalable/apps/io.github.hfzwhd.Wallspring.svg"

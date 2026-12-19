@@ -16,22 +16,27 @@ Sources:
 
 ## In the top bar
 
-Wallspring lives in the GNOME top bar, next to the system menu. The countdown beside its icon
-ticks down to the next wallpaper change, so you can always see the timer is running. Click it for:
+Wallspring stays in the GNOME top bar, like the Unsplash Wallpapers app does in the macOS menu bar.
+The countdown next to its icon ticks down to the next wallpaper change every second, so you can
+always see it is running. Click the icon for:
 
-- the current wallpaper with its title and photo credit
-- a big countdown, the schedule ("Every hour · at 14:00") and a **Next** button
-- your six most recent earlier wallpapers: click one to set it again
-- quick settings: how often to change, which source, and whether the countdown shows in the top bar
-- buttons for the download folder, Preferences, and the full Wallspring window
+- the next change time and the current wallpaper with its credit
+- **Next Wallpaper**
+- **Earlier Wallpapers**: click one to set it again
+- how often to change, which source, and whether the countdown shows in the top bar
+- Open Wallspring, Preferences, Open Download Folder and Quit
 
-<img src="docs/topbar.png" alt="The Wallspring menu open from the top bar, with the countdown" width="400">
+Double-click the icon to open the Wallspring window. Closing the window keeps Wallspring in the
+top bar, and it starts there again at every login. Turn this off in **Preferences → Show in the top
+bar**. While Wallspring runs it changes the wallpaper right on time. When it doesn't, the background
+timer still changes it within 15 minutes.
 
-The top-bar menu is a small GNOME Shell extension that Wallspring installs and turns on by itself
-the first time you open the app. **GNOME only loads new extensions at login, so log out and back in
-once** after the first launch. Until then the app shows a reminder. You can turn the menu off or on
-in the Extensions app. While you are logged in, the top-bar menu changes the wallpaper right on time;
-the background timer covers the rest.
+<img src="docs/topbar.png" alt="The Wallspring menu open from the top bar, with the countdown" width="540">
+
+The icon uses the standard tray (StatusNotifierItem) support that Ubuntu turns on by default
+("Ubuntu AppIndicators" in the Extensions app). On other GNOME systems, install the
+[AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/)
+extension. Without it, Wallspring works as a normal window. Tested on GNOME 51 (Ubuntu 26.10).
 
 Features: a Next Wallpaper button, a list of earlier wallpapers you can set again with one click, photo
 credit and location, a download folder you choose, automatic clean-up of old downloads, and a
@@ -47,9 +52,9 @@ credit and location, a download folder you choose, automatic clean-up of old dow
    **Executable as Program**. Or in a terminal: `chmod +x Wallspring-*.AppImage`.
 3. Double-click it.
 
-On first launch Wallspring adds itself to the app grid and the top bar, and turns on its background
-timer, all pointing at the AppImage file. Log out and back in once to see it in the top bar. If you move the file, open it once from the new place. To remove
-the app-grid entry, top-bar menu and timer, run `./Wallspring-*.AppImage --cli uninstall`, then delete the file.
+On first launch Wallspring adds itself to the app grid, the top bar and the start-at-login list,
+and turns on its background timer, all pointing at the AppImage file. If you move the file, open it once from the new place. To remove
+the app-grid entry, start-at-login entry and timer, run `./Wallspring-*.AppImage --cli uninstall`, then delete the file.
 
 If it does not start, check that FUSE is installed (`sudo apt install fuse3`), or run it with `--appimage-extract-and-run`.
 
@@ -107,9 +112,9 @@ Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard 
 - The wallpaper is set with `gsettings` (`org.gnome.desktop.background picture-uri` and `picture-uri-dark`).
 - A systemd user timer (`wallspring.timer`) runs `wallspring-cli tick` every 15 minutes and at login;
   it only changes the wallpaper when your chosen interval has passed. Choosing "Only when I ask" turns it off.
-- The top-bar extension (`~/.local/share/gnome-shell/extensions/wallspring@hfzwhd.github.io`) reads
-  those two files, shows small previews from `~/.local/share/wallspring/thumbs/`, and runs
-  `~/.local/share/wallspring/bin/wallspring-cli` for every change. Only one change runs at a time.
+- The top-bar icon is part of the app (`wallspring/tray.py`, over D-Bus). `wallspring --background`
+  starts it without a window; `~/.config/autostart/io.github.hfzwhd.Wallspring.desktop` runs that at login.
+  Only one wallpaper change runs at a time, whether the app, the menu or the timer asks.
 - GNOME shows one wallpaper on all monitors. Use **Fit → Span monitors** to stretch one photo across them.
 
 ## Project layout
@@ -122,10 +127,12 @@ Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard 
 │   ├── core.py                  fetch → download → set wallpaper → record history
 │   ├── config.py                settings (JSON) and keys (GNOME Keyring)
 │   ├── history.py               earlier wallpapers list
-│   ├── thumbs.py                small previews for the top-bar menu
+│   ├── thumbs.py                small previews of recent wallpapers
+│   ├── tray.py                  top-bar icon, countdown label and menu (StatusNotifierItem + dbusmenu)
+│   ├── topbar.py                what the top-bar menu shows and does; changes the wallpaper on time
 │   ├── wallpaper.py             sets the wallpaper with gsettings
 │   ├── timer.py                 turns the systemd user timer on/off
-│   ├── integrate.py             app-grid entry, icon, timer units, top-bar extension
+│   ├── integrate.py             app-grid entry, icon, timer units, start at login
 │   ├── hostenv.py               clean environment for host commands
 │   ├── net.py                   HTTP helpers (standard library only)
 │   └── sources/
@@ -134,10 +141,6 @@ Tip: bind `wallspring-cli next` to a keyboard shortcut in Settings → Keyboard 
 │       ├── nasa.py              NASA APOD (API, science.nasa.gov, archive)
 │       ├── unsplash.py          Unsplash, with your own Access Key
 │       └── wallhaven.py         Wallhaven, safe-for-work only
-├── extension/wallspring@hfzwhd.github.io/
-│   ├── extension.js             GNOME Shell top-bar menu with the live countdown
-│   ├── stylesheet.css
-│   └── icons/                   top-bar icon (symbolic SVG)
 ├── data/
 │   ├── icons/                   app icon (SVG)
 │   ├── systemd/                 wallspring.service + wallspring.timer
