@@ -11,7 +11,7 @@ is in one popup:
 - **Settings** (the gear): fit, the countdown in the top bar, keys and search words for each source,
   and the download folder
 
-<img src="docs/topbar.png" alt="The Wallspring popup open from the top bar, with the countdown" width="384"> <img src="docs/settings.png" alt="Wallspring settings inside the popup" width="448">
+<img src="docs/screenshot.png" alt="Wallspring popup open from the GNOME top bar, with the countdown and earlier wallpapers">
 
 There is no separate app window. The popup is the whole app.
 
