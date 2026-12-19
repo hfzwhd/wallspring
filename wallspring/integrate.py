@@ -1,8 +1,8 @@
-"""Desktop integration for the AppImage build.
+"""Desktop integration.
 
-On each launch from an AppImage, Wallspring (re)writes its app-grid entry, icon and
-systemd user timer so they point at the AppImage's current location.
-`Wallspring.AppImage --cli uninstall` removes them again.
+On each launch from an AppImage, Wallspring (re)writes its app-grid entry, icon,
+start-at-login entry and systemd user timer so they point at the AppImage's current
+location. `Wallspring.AppImage --cli uninstall` removes them again.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from . import APP_ID, APP_NAME
 from .hostenv import host_env
 
 HOME = Path.home()
-EXTENSION_UUID = "wallspring@hfzwhd.github.io"
+OLD_EXTENSION_UUID = "wallspring@hfzwhd.github.io"  # an unreleased top-bar extension; removed if found
 
 
 def _data_home() -> Path:
@@ -34,21 +34,8 @@ def paths() -> dict[str, Path]:
         "icon": _data_home() / "icons" / "hicolor" / "scalable" / "apps" / f"{APP_ID}.svg",
         "service": _config_home() / "systemd" / "user" / "wallspring.service",
         "timer": _config_home() / "systemd" / "user" / "wallspring.timer",
-        "cli": _data_home() / "wallspring" / "bin" / "wallspring-cli",
+        "autostart": _config_home() / "autostart" / f"{APP_ID}.desktop",
     }
-
-
-def extension_dir() -> Path:
-    return _data_home() / "gnome-shell" / "extensions" / EXTENSION_UUID
-
-
-def _extension_source() -> Path | None:
-    """The bundled extension: next to the wallspring package (AppImage, install.sh, git checkout)."""
-    here = Path(__file__).resolve().parent.parent
-    for p in (here / "extension" / EXTENSION_UUID, here.parent / "extension" / EXTENSION_UUID):
-        if (p / "metadata.json").exists():
-            return p
-    return None
 
 
 def _quote(path: str) -> str:
@@ -83,20 +70,40 @@ Exec={exe} --preferences
 """
 
 
-def cli_wrapper(appimage: str | None) -> str:
-    """A small script the top-bar extension runs for every change."""
+def app_command(appimage: str | None) -> str:
+    """Exec line that starts the app (quoted for .desktop files)."""
     if appimage:
-        cmd = f"exec {_sh_quote(appimage)} --cli \"$@\""
+        return _quote(appimage)
+    exe = shutil.which("wallspring")
+    if exe:
+        return _quote(exe)
+    pkg_parent = str(Path(__file__).resolve().parent.parent)
+    return f"env {_quote('PYTHONPATH=' + pkg_parent)} {_quote(sys.executable)} -m wallspring.app"
+
+
+def autostart_entry(appimage: str | None) -> str:
+    return f"""[Desktop Entry]
+Type=Application
+Name={APP_NAME}
+Comment=Keep Wallspring and its countdown in the top bar
+Exec={app_command(appimage)} --background
+Icon={APP_ID}
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+"""
+
+
+def set_autostart(on: bool, appimage: str | None) -> None:
+    """Start Wallspring in the top bar at login, or stop doing so."""
+    path = paths()["autostart"]
+    if on:
+        _write_if_changed(path, autostart_entry(appimage))
     else:
-        pkg_parent = str(Path(__file__).resolve().parent.parent)
-        cmd = (f"PYTHONPATH={_sh_quote(pkg_parent)}${{PYTHONPATH:+:$PYTHONPATH}} "
-               f"exec {_sh_quote(sys.executable)} -m wallspring.cli \"$@\"")
-    return f"#!/bin/sh\n# Written by Wallspring; used by its GNOME top-bar extension.\n{cmd}\n"
-
-
-def _sh_quote(s: str) -> str:
-    return "'" + s.replace("'", "'\\''") + "'"
-
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def service_unit(appimage: str) -> str:
@@ -167,62 +174,17 @@ def install(appimage: str) -> bool:
         set_file_icon(appimage, p["icon"])
     if changed_units:
         _run("systemctl", "--user", "daemon-reload")
-    changed |= install_extension(appimage)
+    remove_old_extension()
     return changed or changed_units
 
 
-def install_extension(appimage: str | None = None) -> bool:
-    """Install the top-bar extension and the script it runs. Returns True if anything changed.
-
-    The extension is turned on only the first time it is installed, so turning it off in
-    the Extensions app sticks. GNOME Shell loads a new extension at the next login.
-    """
-    p = paths()
-    changed = _write_if_changed(p["cli"], cli_wrapper(appimage))
-    os.chmod(p["cli"], 0o755)
-    src = _extension_source()
-    if src is None:
-        return changed
-    dest = extension_dir()
-    first_time = not (dest / "metadata.json").exists()
-    for f in sorted(src.rglob("*")):
-        if f.is_file():
-            changed |= _write_if_changed(dest / f.relative_to(src), f.read_bytes())
-    if first_time:
-        enable_extension()
-    return changed
-
-
-def _gsettings_list(key: str) -> list[str] | None:
-    if not shutil.which("gsettings"):
-        return None
-    r = subprocess.run(["gsettings", "get", "org.gnome.shell", key], capture_output=True, text=True,
-                       env=host_env())
-    if r.returncode != 0:
-        return None
-    import ast
-    text = r.stdout.strip()
-    if text.startswith("@as "):
-        text = text[4:]
-    try:
-        return list(ast.literal_eval(text))
-    except (ValueError, SyntaxError):
-        return None
-
-
-def _gsettings_set_list(key: str, values: list[str]) -> None:
-    _run("gsettings", "set", "org.gnome.shell", key, "[" + ", ".join(repr(v) for v in values) + "]")
-
-
-def enable_extension() -> None:
-    """Turn the extension on now if GNOME Shell already knows it, and for every later login."""
-    _run("gnome-extensions", "enable", EXTENSION_UUID)
-    enabled = _gsettings_list("enabled-extensions")
-    if enabled is not None and EXTENSION_UUID not in enabled:
-        _gsettings_set_list("enabled-extensions", enabled + [EXTENSION_UUID])
-    disabled = _gsettings_list("disabled-extensions")
-    if disabled and EXTENSION_UUID in disabled:
-        _gsettings_set_list("disabled-extensions", [d for d in disabled if d != EXTENSION_UUID])
+def remove_old_extension() -> None:
+    """Remove the GNOME Shell extension that a test build installed; the app has its own tray icon."""
+    folder = _data_home() / "gnome-shell" / "extensions" / OLD_EXTENSION_UUID
+    if folder.exists():
+        _run("gnome-extensions", "disable", OLD_EXTENSION_UUID)
+        shutil.rmtree(folder, ignore_errors=True)
+    shutil.rmtree(_data_home() / "wallspring" / "bin", ignore_errors=True)
 
 
 def set_file_icon(appimage: str, icon: Path) -> None:
@@ -236,11 +198,7 @@ def set_file_icon(appimage: str, icon: Path) -> None:
 
 def uninstall(appimage: str | None = None) -> None:
     _run("systemctl", "--user", "disable", "--now", "wallspring.timer")
-    _run("gnome-extensions", "disable", EXTENSION_UUID)
-    enabled = _gsettings_list("enabled-extensions")
-    if enabled and EXTENSION_UUID in enabled:
-        _gsettings_set_list("enabled-extensions", [e for e in enabled if e != EXTENSION_UUID])
-    shutil.rmtree(extension_dir(), ignore_errors=True)
+    remove_old_extension()
     if appimage:
         _run("gio", "set", "-t", "unset", appimage, "metadata::custom-icon")
     for path in paths().values():

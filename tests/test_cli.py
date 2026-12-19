@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from wallspring import cli, config, history
+from wallspring import cli, config, core, history
 from wallspring.sources import Photo
 
 
@@ -57,7 +57,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_cli("apply", "/nope.jpg")[0], 1)
 
     def test_one_change_at_a_time(self):
-        held = cli._lock()
+        held = core.try_lock()
         try:
             with mock.patch("wallspring.core.refresh") as refresh:
                 code, out, _ = self.run_cli("next")

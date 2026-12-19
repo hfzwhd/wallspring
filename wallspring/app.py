@@ -15,6 +15,7 @@ from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
 from . import APP_ID, APP_NAME, __version__, config, core, history, hostenv, integrate, timer  # noqa: E402
 from .sources import SOURCES, UnsplashSource  # noqa: E402
+from .topbar import TopBar  # noqa: E402
 
 INTERVAL_LABELS = [
     ("manual", "Only when I ask"),
@@ -82,49 +83,19 @@ def schedule_text(cfg: dict) -> str:
     return f"Changes {label}. Next change {nxt}"
 
 
-def extension_state() -> str:
-    """State of the top-bar extension: active, off, error, old, login (needs a new login) or missing."""
-    if not (integrate.extension_dir() / "metadata.json").exists():
-        return "missing"
+def change_wallpaper(work):
+    """Run a wallpaper change (core.refresh or core.apply_entry) under the change lock."""
+    lock = core.try_lock()
+    if lock is None:
+        raise core.RefreshError("Another wallpaper change is already running")
     try:
-        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        res = bus.call_sync("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions",
-                            "org.gnome.Shell.Extensions", "GetExtensionInfo",
-                            GLib.Variant("(s)", (integrate.EXTENSION_UUID,)), GLib.VariantType("(a{sv})"),
-                            Gio.DBusCallFlags.NONE, 2000, None)
-        info = res.unpack()[0]
-    except GLib.Error:
-        return "missing"  # not GNOME Shell
-    if not info:
-        return "login"
-    state = int(info.get("state", 0))
-    if state == 1:
-        return "active"
-    if state == 3:
-        return "error"
-    if state == 4:
-        return "old"
-    return "off"
+        return work()
+    finally:
+        lock.close()
 
 
-def enable_extension_now() -> None:
-    try:
-        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        bus.call_sync("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions",
-                      "org.gnome.Shell.Extensions", "EnableExtension",
-                      GLib.Variant("(s)", (integrate.EXTENSION_UUID,)), None,
-                      Gio.DBusCallFlags.NONE, 2000, None)
-    except GLib.Error:
-        pass
-    integrate.enable_extension()
-
-
-EXTENSION_BANNERS = {
-    "login": ("Log out and back in to see Wallspring and its countdown in the top bar", None),
-    "off": ("The Wallspring top-bar menu is turned off", "Turn On"),
-    "error": ("The Wallspring top-bar menu could not start. Log out and back in to retry", None),
-    "old": ("The Wallspring top-bar menu does not support this GNOME version yet", None),
-}
+NO_TRAY_BANNER = ("Your desktop has no top-bar icon support, so Wallspring closes with its window. "
+                  "On Ubuntu, turn on Ubuntu AppIndicators in the Extensions app")
 
 
 class MainWindow(Adw.ApplicationWindow):
@@ -151,7 +122,6 @@ class MainWindow(Adw.ApplicationWindow):
         header.pack_start(self.source_dd)
 
         self.banner = Adw.Banner()
-        self.banner.connect("button-clicked", self._on_banner)
         view.add_top_bar(self.banner)
 
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
@@ -265,15 +235,10 @@ class MainWindow(Adw.ApplicationWindow):
             self.flow.append(child)
 
     def update_banner(self):
-        state = extension_state()
-        title, button = EXTENSION_BANNERS.get(state, ("", None))
-        self.banner.set_title(title)
-        self.banner.set_button_label(button)
-        self.banner.set_revealed(bool(title))
-
-    def _on_banner(self, *_):
-        enable_extension_now()
-        GLib.timeout_add(800, lambda: (self.update_banner(), False)[1])
+        tray = self.app.tray
+        show = bool(self.app.cfg.get("tray", True)) and tray is not None and tray.checked and not tray.available
+        self.banner.set_title(NO_TRAY_BANNER)
+        self.banner.set_revealed(show)
 
     # ---- actions -----------------------------------------------------
     def next_wallpaper(self):
@@ -281,7 +246,7 @@ class MainWindow(Adw.ApplicationWindow):
             return
         self.set_busy(True)
         cfg = dict(self.app.cfg)
-        run_in_thread(lambda: core.refresh(cfg), self._after_change)
+        run_in_thread(lambda: change_wallpaper(lambda: core.refresh(cfg)), self._after_change)
 
     def _after_change(self, _res, err):
         self.set_busy(False)
@@ -295,7 +260,7 @@ class MainWindow(Adw.ApplicationWindow):
             return
         self.set_busy(True)
         entry = child.entry
-        run_in_thread(lambda: core.apply_entry(entry), self._after_change)
+        run_in_thread(lambda: change_wallpaper(lambda: core.apply_entry(entry)), self._after_change)
 
     def _on_view_online(self, *_):
         if self.current and self.current["photo"].get("page_url"):
@@ -340,6 +305,12 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.interval_row.set_selected(ivals.index(cfg["interval"]) if cfg["interval"] in ivals else 3)
         self.interval_row.connect("notify::selected", self._on_interval)
         g.add(self.interval_row)
+
+        tray_row = Adw.SwitchRow(title="Show in the top bar",
+                                 subtitle="Keeps Wallspring and its countdown in the top bar, from login on")
+        tray_row.set_active(bool(cfg.get("tray", True)))
+        tray_row.connect("notify::active", lambda r, _p: app.set_tray(r.get_active()))
+        g.add(tray_row)
 
         fit = ["zoom", "scaled", "spanned", "centered"]
         fit_row = Adw.ComboRow(title="Fit", subtitle="Spanned stretches one photo across all monitors",
@@ -494,8 +465,13 @@ class WallspringApp(Adw.Application):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.add_main_option("preferences", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
                              "Open the preferences", None)
+        self.add_main_option("background", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
+                             "Start in the top bar without opening the window", None)
         self.cfg = config.load()
         self.secrets = config.load_secrets()
+        self.tray = None
+        self._held = False
+        self._started = False
         for name, cb in (("preferences", self.on_preferences), ("about", self.on_about),
                          ("open-folder", self.on_open_folder), ("next", self.on_next),
                          ("quit", lambda *_: self.quit())):
@@ -507,27 +483,112 @@ class WallspringApp(Adw.Application):
         self.set_accels_for_action("app.next", ["<Ctrl>n"])
 
     def do_command_line(self, cmdline):
-        self.activate()
-        if cmdline.get_options_dict().contains("preferences"):
-            self.on_preferences()
+        opts = cmdline.get_options_dict()
+        self._start_once()
+        if not opts.contains("background"):
+            self.activate()
+        if opts.contains("preferences"):
+            self.show_preferences()
         return 0
 
     def do_activate(self):
-        win = self.props.active_window or MainWindow(self)
-        win.present()
+        self._start_once()
+        self.show_window()
+
+    def _start_once(self):
+        """First launch of this process: desktop integration, timer and top-bar icon."""
+        if self._started:
+            return
+        self._started = True
         self._detect_screen_size()
         appimage = hostenv.appimage_path()
         if appimage:
             integrate.install(appimage)
         else:
-            integrate.install_extension(None)
-        # Every launch: make sure the background timer matches the setting.
+            integrate.remove_old_extension()
+        integrate.set_autostart(bool(self.cfg.get("tray", True)), appimage)
+        self._timer_error = None
         ok, err = timer.ensure(self.cfg.get("interval", "daily"))
+        if not ok:
+            self._timer_error = err or "unknown error"
+        if self.cfg.get("tray", True):
+            self.start_tray()
+
+    # ---- top bar -----------------------------------------------------
+    def start_tray(self):
+        if self.tray:
+            return
+        try:
+            self.tray = TopBar(self)
+        except GLib.Error as e:
+            print(f"wallspring: no top-bar icon: {e.message}", file=sys.stderr)
+            self.tray = None
+            return
+        self._set_held(True)  # keep running while we find out whether the top bar shows the icon
+
+    def stop_tray(self):
+        if self.tray:
+            self.tray.stop()
+            self.tray = None
+        self._set_held(False)
+
+    def on_tray_availability(self, ok: bool):
+        """Stay running in the background only while the top bar shows our icon."""
+        if self.tray and (ok or not self.tray.checked):
+            self._set_held(True)
+        else:
+            self._set_held(False)
+        win = self.props.active_window
         if isinstance(win, MainWindow):
-            if not ok:
-                win.toast(f"Could not start the background timer: {err or 'unknown error'}")
+            win.update_banner()
+
+    def _set_held(self, held: bool):
+        if held and not self._held:
+            self.hold()
+        elif not held and self._held:
+            self.release()
+        self._held = held
+
+    def set_tray(self, on: bool):
+        self.update_cfg(tray=on)
+        integrate.set_autostart(on, hostenv.appimage_path())
+        if on:
+            self.start_tray()
+        else:
+            self.stop_tray()
+        win = self.props.active_window
+        if isinstance(win, MainWindow):
+            win.update_banner()
+
+    def show_window(self):
+        win = self.get_active_window() or MainWindow(self)
+        win.present()
+        if isinstance(win, MainWindow):
+            if self._timer_error:
+                win.toast(f"Could not start the background timer: {self._timer_error}")
+                self._timer_error = None
             win.refresh_view()
             win.update_banner()
+
+    def show_preferences(self):
+        self.show_window()
+        self.on_preferences()
+
+    def refresh_windows(self):
+        self.cfg = config.load()
+        for win in self.get_windows():
+            if isinstance(win, MainWindow) and not win.busy:
+                win.sync_source()
+                win.refresh_view()
+
+    def notify_error(self, message: str):
+        win = self.get_active_window()
+        if isinstance(win, MainWindow):
+            win.toast(message)
+            return
+        n = Gio.Notification.new("Could not change the wallpaper")
+        n.set_body(message)
+        self.send_notification("change-failed", n)
 
     def _detect_screen_size(self):
         display = Gdk.Display.get_default()

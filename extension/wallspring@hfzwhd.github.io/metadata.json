@@ -1,8 +1,0 @@
-{
-  "uuid": "wallspring@hfzwhd.github.io",
-  "name": "Wallspring",
-  "description": "Wallspring in the top bar: the current wallpaper, a live countdown to the next change, earlier wallpapers and quick settings. Needs the Wallspring app.",
-  "shell-version": ["46", "47", "48", "49", "50", "51"],
-  "url": "https://github.com/hfzwhd/wallspring",
-  "version-name": "0.2.0"
-}

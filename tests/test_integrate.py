@@ -43,29 +43,32 @@ class IntegrateTest(unittest.TestCase):
             self.assertFalse(p["service"].exists())
             self.assertFalse(p["desktop"].exists())
 
-    def test_installs_top_bar_extension_and_turns_it_on_once(self):
+    def test_start_at_login_entry(self):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.dict(os.environ, {"XDG_DATA_HOME": f"{tmp}/d", "XDG_CONFIG_HOME": f"{tmp}/c"}), \
-                mock.patch.object(integrate, "_run"), \
-                mock.patch.object(integrate, "enable_extension") as enable, \
-                mock.patch.object(integrate, "_gsettings_list", return_value=None):
-            app = "/home/x/Wallspring.AppImage"
+                mock.patch.object(integrate, "_run"):
+            app = "/home/x/Wall spring.AppImage"
             integrate.install(app)
-            ext = integrate.extension_dir()
-            self.assertTrue((ext / "metadata.json").exists())
-            self.assertTrue((ext / "extension.js").exists())
-            self.assertTrue((ext / "icons" / "wallspring-symbolic.svg").exists())
-            cli = integrate.paths()["cli"]
-            self.assertIn("exec '/home/x/Wallspring.AppImage' --cli \"$@\"", cli.read_text())
-            self.assertTrue(os.access(cli, os.X_OK))
-            self.assertIn("Exec=\"/home/x/Wallspring.AppImage\" --preferences",
+            self.assertIn('Exec="/home/x/Wall spring.AppImage" --preferences',
                           integrate.paths()["desktop"].read_text())
-            integrate.install(app)
-            enable.assert_called_once()  # a user who turns it off keeps it off
+            integrate.set_autostart(True, app)
+            entry = integrate.paths()["autostart"].read_text()
+            self.assertIn('Exec="/home/x/Wall spring.AppImage" --background', entry)
+            self.assertIn("X-GNOME-Autostart-enabled=true", entry)
+            integrate.set_autostart(False, app)
+            self.assertFalse(integrate.paths()["autostart"].exists())
+            integrate.set_autostart(True, app)
             integrate.uninstall(app)
-            self.assertFalse(ext.exists())
-            self.assertFalse(cli.exists())
+            self.assertFalse(integrate.paths()["autostart"].exists())
 
+    def test_removes_old_test_extension(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"XDG_DATA_HOME": f"{tmp}/d", "XDG_CONFIG_HOME": f"{tmp}/c"}), \
+                mock.patch.object(integrate, "_run"):
+            old = f"{tmp}/d/gnome-shell/extensions/{integrate.OLD_EXTENSION_UUID}"
+            os.makedirs(old)
+            integrate.install("/home/x/W.AppImage")
+            self.assertFalse(os.path.exists(old))
 
 if __name__ == "__main__":
     unittest.main()

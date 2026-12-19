@@ -30,8 +30,8 @@ if (( ${#missing[@]} )); then
 fi
 
 mkdir -p "$LIB" "$BIN" "$APPS" "$ICONS" "$UNITS"
-rm -rf "$LIB/wallspring" "$LIB/extension"
-cp -r "$SRC/wallspring" "$SRC/extension" "$LIB/"
+rm -rf "$LIB/wallspring"
+cp -r "$SRC/wallspring" "$LIB/"
 find "$LIB" -name __pycache__ -prune -exec rm -rf {} +
 
 for name in wallspring:app wallspring-cli:cli; do
@@ -53,8 +53,8 @@ update-desktop-database "$APPS" 2>/dev/null || true
 gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 systemctl --user daemon-reload
 systemctl --user enable --now wallspring.timer
-"$BIN/wallspring-cli" setup >/dev/null || true   # adds the top-bar extension
+"$BIN/wallspring-cli" setup >/dev/null || true   # start in the top bar at login
 
 echo "Wallspring installed. Open it from the app grid, or run: wallspring"
-echo "Log out and back in once to see Wallspring and its countdown in the top bar."
+(nohup "$BIN/wallspring" --background >/dev/null 2>&1 &)   # show it in the top bar now
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "Note: add $BIN to your PATH to use wallspring-cli in a terminal.";; esac
