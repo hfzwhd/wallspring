@@ -20,6 +20,7 @@ import {SOURCES, SOURCE_KEYS} from './lib/sources.js';
 
 const RECENT = 6;            // earlier wallpapers shown in the popup
 const RETRY_SECONDS = 300;   // wait this long before retrying a change that failed
+const CHANGE_SECONDS = 120;  // give up on a change that takes longer than this
 const UNSPLASH_KEY_URL = 'https://unsplash.com/oauth/applications';
 const NASA_KEY_URL = 'https://api.nasa.gov/';
 
@@ -501,7 +502,9 @@ class WallspringIndicator extends PanelMenu.Button {
 
         const iv = INTERVALS.find(i => i[0] === cfg.interval);
         let status;
-        if (this._lastError) {
+        if (busy && this._engine.stage) {
+            status = this._engine.stage;
+        } else if (this._lastError) {
             status = this._lastError;
         } else if (off) {
             status = 'Off. Use Next for a new one';
@@ -510,8 +513,9 @@ class WallspringIndicator extends PanelMenu.Button {
             status = `${iv[1]} · ${when.format(due > now + 86400 ? '%a %H:%M' : 'at %H:%M')}`;
         }
         this._statusLabel.text = status;
-        this._dot.visible = !off || !!this._lastError;
-        this._dot.set_style_class_name(`wallspring-dot${this._lastError ? ' error' : ''}`);
+        const failed = !!this._lastError && !busy;
+        this._dot.visible = !off || failed;
+        this._dot.set_style_class_name(`wallspring-dot${failed ? ' error' : ''}`);
         this._nextButton.reactive = !busy;
         this._nextLabel.text = busy ? 'Changing…' : 'Next';
 
@@ -526,25 +530,58 @@ class WallspringIndicator extends PanelMenu.Button {
         if (this._engine.busy)
             return;
         this._engine.busy = true;
+        this._engine.stage = '';
         this._tick();
+        // A change must always end: after CHANGE_SECONDS stop the downloads, and if
+        // something still hangs, stop waiting for it so the popup never stays on "Changing…".
+        let soft = 0, hard = 0, timedOut = false;
+        const deadline = new Promise((_resolve, reject) => {
+            soft = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, CHANGE_SECONDS, () => {
+                soft = 0;
+                timedOut = true;
+                this._engine.net.cancelAll();
+                return GLib.SOURCE_REMOVE;
+            });
+            hard = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, CHANGE_SECONDS + 10, () => {
+                hard = 0;
+                reject(new Error('stuck'));
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        this._deadlines = () => {
+            for (const id of [soft, hard]) {
+                if (id)
+                    GLib.source_remove(id);
+            }
+            soft = hard = 0;
+        };
         try {
-            await work();
+            await Promise.race([work(), deadline]);
             this._lastError = '';
         } catch (e) {
-            const msg = e.message || String(e);
+            let msg = e.message || String(e);
+            if (timedOut)
+                msg = `It took over ${CHANGE_SECONDS / 60} minutes, so it was stopped. Try Next again.`;
+            console.warn(`Wallspring: change failed: ${msg}`);
             this._lastError = `Couldn't change it: ${msg}`;
-            if (!automatic)
+            if (!automatic && !this._destroyed)
                 Main.notify('Wallspring', msg);
             this._retryAt = GLib.get_real_time() / 1e6 + RETRY_SECONDS;
         } finally {
+            this._deadlines();
+            this._deadlines = null;
             this._engine.busy = false;
+            this._engine.stage = '';
         }
-        if (!this._destroyed)
+        if (!this._destroyed) {
+            this._engine.load();
             this._reload();
+        }
     }
 
     destroy() {
         this._destroyed = true;
+        this._deadlines?.();
         for (const id of this._sources)
             GLib.source_remove(id);
         this._sources = [];
