@@ -48,6 +48,12 @@ export class Net {
         this._session.abort();
     }
 
+    /** Stop every request in flight. Later requests work as usual. */
+    cancelAll() {
+        this._cancellable.cancel();
+        this._cancellable = new Gio.Cancellable();
+    }
+
     _message(url, headers) {
         let msg;
         try {

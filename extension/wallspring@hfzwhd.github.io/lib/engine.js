@@ -58,6 +58,7 @@ const MAX_HISTORY = 200;
 const THUMB_COUNT = 12;
 const THUMB_WIDTH = 480;
 const FALLBACK_SIZE = [3840, 2160];
+const THUMB_SECONDS = 30;    // give up on a preview that takes longer than this
 
 // ---- small file helpers ------------------------------------------------------
 
@@ -150,6 +151,7 @@ export class Engine {
         this.history = [];
         this.secrets = {};
         this.busy = false;
+        this.stage = '';
         this.load();
         this._loadSecrets();
     }
@@ -238,13 +240,21 @@ export class Engine {
         const src = SOURCES[this.cfg.source] ?? SOURCES.bing;
         const exclude = new Set(this.history.map(e => uid(e.photo ?? {})));
         const [w, h] = this.screenSize();
+        this.stage = `Asking ${src.name}…`;
         const p = await src.fetch(this.net, this.cfg, this.secrets, w, h, exclude);
         const folder = expandHome(this.cfg.download_dir);
         const dest = GLib.build_filenamev([folder, fileName(p)]);
-        if (!exists(dest))
+        if (!exists(dest)) {
+            this.stage = 'Downloading the photo…';
             await this.net.download(p.image_url, dest);
+        }
         this._apply(dest);
-        await src.onUsed?.(this.net, p, this.secrets);
+        this.stage = 'Making the preview…';
+        try {
+            await src.onUsed?.(this.net, p, this.secrets);
+        } catch (e) {
+            console.warn(`Wallspring: ${src.name} did not record the download: ${e.message}`);
+        }
         this.history = [{photo: p, path: dest, set_at: Math.floor(Date.now() / 1000)},
             ...this.history.filter(e => uid(e.photo ?? {}) !== uid(p))].slice(0, MAX_HISTORY);
         this._saveHistory();
@@ -256,6 +266,7 @@ export class Engine {
     async applyEntry(entry) {
         const path = entry.path || GLib.build_filenamev([expandHome(this.cfg.download_dir), fileName(entry.photo)]);
         if (!exists(path)) {
+            this.stage = 'Downloading the photo…';
             try {
                 await this.net.download(entry.photo.image_url, path);
             } catch (e) {
@@ -340,17 +351,32 @@ export class Engine {
     async _makeThumb(image, out) {
         GLib.mkdir_with_parents(THUMBS_DIR, 0o755);
         const input = await Gio.File.new_for_path(image).read_async(GLib.PRIORITY_LOW, null);
-        // Decoding a 4K photo takes a moment, so do it off the main loop.
-        const pb = await new Promise((resolve, reject) => {
-            GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(input, THUMB_WIDTH, -1, true, null, (_s, res) => {
-                try {
-                    resolve(GdkPixbuf.Pixbuf.new_from_stream_finish(res));
-                } catch (e) {
-                    reject(e);
-                }
+        // Decoding a 4K photo takes a moment, so do it off the main loop,
+        // and never wait on it forever: a stuck image loader must not stall a change.
+        const cancel = new Gio.Cancellable();
+        let timer = 0;
+        let pb;
+        try {
+            pb = await new Promise((resolve, reject) => {
+                timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, THUMB_SECONDS, () => {
+                    timer = 0;
+                    cancel.cancel();
+                    reject(new Error('the image took too long to load'));
+                    return GLib.SOURCE_REMOVE;
+                });
+                GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(input, THUMB_WIDTH, -1, true, cancel, (_s, res) => {
+                    try {
+                        resolve(GdkPixbuf.Pixbuf.new_from_stream_finish(res));
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
             });
-        });
-        input.close(null);
+        } finally {
+            if (timer)
+                GLib.source_remove(timer);
+            input.close(null);
+        }
         pb.savev(`${out}.tmp`, 'jpeg', ['quality'], ['85']);
         Gio.File.new_for_path(`${out}.tmp`).move(Gio.File.new_for_path(out), Gio.FileCopyFlags.OVERWRITE, null, null);
     }
