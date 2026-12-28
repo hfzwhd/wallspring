@@ -59,13 +59,15 @@ class WallspringIndicator extends PanelMenu.Button {
         this._monitors = [];
 
         const panelBox = new St.BoxLayout({style_class: 'panel-status-menu-box'});
-        panelBox.add_child(new St.Icon({
+        this._panelIcon = new St.Icon({
             gicon: Gio.icon_new_for_string(`${ext.path}/icons/wallspring-symbolic.svg`),
             style_class: 'system-status-icon',
-        }));
+        });
+        panelBox.add_child(this._panelIcon);
         this._panelLabel = new St.Label({style_class: 'wallspring-panel-label', y_align: Clutter.ActorAlign.CENTER});
         panelBox.add_child(this._panelLabel);
         this.add_child(panelBox);
+        this._matchTrayIcons();
 
         this.menu.box.add_style_class_name('wallspring-menu');
         this._buildHeader();
@@ -428,6 +430,27 @@ class WallspringIndicator extends PanelMenu.Button {
         }
     }
 
+    /**
+     * Take the same room in the top bar as the tray icons next to it. Ubuntu's
+     * AppIndicator extension drops the icon padding, and in compact mode also the
+     * margin and some button padding, so follow its setting when it is installed.
+     */
+    _matchTrayIcons() {
+        const schemaId = 'org.gnome.shell.extensions.appindicator';
+        const schema = Gio.SettingsSchemaSource.get_default()?.lookup(schemaId, true);
+        const tray = schema?.has_key('compact-mode-enabled') ? new Gio.Settings({schema_id: schemaId}) : null;
+        const apply = () => {
+            const compact = !!tray?.get_boolean('compact-mode-enabled');
+            this._panelIcon.set_style(compact ? 'padding: 0; margin: 0;' : 'padding: 0;');
+            this.set_style(compact ? '-natural-hpadding: 10px;' : null);
+        };
+        if (tray) {
+            this._traySettings = tray;
+            this._trayChangedId = tray.connect('changed::compact-mode-enabled', apply);
+        }
+        apply();
+    }
+
     _queueReload() {
         if (this._reloadId || this._engine.busy)
             return;
@@ -582,6 +605,9 @@ class WallspringIndicator extends PanelMenu.Button {
     destroy() {
         this._destroyed = true;
         this._deadlines?.();
+        if (this._trayChangedId)
+            this._traySettings.disconnect(this._trayChangedId);
+        this._trayChangedId = 0;
         for (const id of this._sources)
             GLib.source_remove(id);
         this._sources = [];
